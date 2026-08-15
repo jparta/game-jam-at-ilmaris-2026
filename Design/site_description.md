@@ -12,7 +12,7 @@ The site is extremely minimalistic. There is no text, anywhere, including in the
 
 The site has one page. The page has a grid 2 x n of rectangles, each containing a thumbnail for an experience. There should be only as many rectangles as there are experiences ready. The grid should not cause scrolling, meaning each rectangle should be small enough that they fill the screen, with whitespace each rectangle and on the sides of the grid. The thumbnails should start with having the number of black blocks corresponding to the index + 1 of the rectangle.
 
-When you click an experience, it expands with a two-second animation to fill 80% of the height and width of the page. Clicking outside the experience canvas, the experience animates back to where it was in the grid. The last game state is captured in a canvas and used for the thumbnail in the future (persisted in suitable local storage).
+When you click an experience, it expands with a two-second animation to fill 80% of the height and width of the page. Clicking outside the experience canvas, the experience animates back to where it was in the grid. The timing functions are ease-in and ease-out, respectively. The last game state is captured in a canvas and used for the thumbnail in the future (persisted in suitable local storage).
 
 # The experiences
 
