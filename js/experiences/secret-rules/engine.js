@@ -72,6 +72,12 @@ function restartPulse(canvas) {
   canvas.classList.add("result-pulse");
 }
 
+// Offscreen square canvas mirroring the last-seen game state (current rule
+// symbol + last result), used as the grid thumbnail once this experience
+// has been played (see design doc: "last game state is captured in a
+// canvas and used for the thumbnail").
+const SNAPSHOT_SIZE = 200;
+
 export function initSecretRules(mount) {
   mount.innerHTML = "";
 
@@ -83,6 +89,11 @@ export function initSecretRules(mount) {
   stage.style.height = "100%";
   mount.appendChild(stage);
 
+  const snapshotCanvas = document.createElement("canvas");
+  snapshotCanvas.width = SNAPSHOT_SIZE;
+  snapshotCanvas.height = SNAPSHOT_SIZE;
+  const snapshotCtx = snapshotCanvas.getContext("2d");
+
   let currentPool = [];
   let currentRule = null;
   let correctStreak = 0;
@@ -93,12 +104,31 @@ export function initSecretRules(mount) {
   let liveResultCtx = null;
   let liveRuleCtx = null;
 
+  function renderSnapshot() {
+    const s = SNAPSHOT_SIZE;
+    snapshotCtx.clearRect(0, 0, s, s);
+    snapshotCtx.fillStyle = bg();
+    snapshotCtx.fillRect(0, 0, s, s);
+
+    const symSize = s * 0.32;
+    if (currentRule) {
+      drawBlockyGlyph(snapshotCtx, currentRule.id, (s - symSize) / 2, s * 0.1, symSize, 5, fg());
+    }
+    if (lastResult !== null) {
+      snapshotCtx.save();
+      snapshotCtx.translate((s - symSize) / 2, s * 0.58);
+      drawResultSymbol(snapshotCtx, symSize, lastResult);
+      snapshotCtx.restore();
+    }
+  }
+
   function redrawLive() {
     if (liveResultCtx) drawResultSymbol(liveResultCtx, SYMBOL_SIZE, lastResult);
     if (liveRuleCtx && currentRule) {
       liveRuleCtx.clearRect(0, 0, SYMBOL_SIZE, SYMBOL_SIZE);
       drawBlockyGlyph(liveRuleCtx, currentRule.id, 4, 4, SYMBOL_SIZE - 8, 5, fg());
     }
+    renderSnapshot();
   }
 
   onThemeChange(redrawLive);
@@ -107,6 +137,7 @@ export function initSecretRules(mount) {
     currentRule = currentPool[Math.floor(Math.random() * currentPool.length)];
     ruleCtx.clearRect(0, 0, SYMBOL_SIZE, SYMBOL_SIZE);
     drawBlockyGlyph(ruleCtx, currentRule.id, 4, 4, SYMBOL_SIZE - 8, 5, fg());
+    renderSnapshot();
   }
 
   function buildColumn() {
@@ -138,6 +169,7 @@ export function initSecretRules(mount) {
     input.style.background = fg();
     input.style.color = bg();
     input.style.caretColor = "transparent";
+    input.style.cursor = "default";
     input.style.padding = "1.5vmin 3vmin";
     input.style.width = "40%";
     input.style.outline = "none";
@@ -156,6 +188,7 @@ export function initSecretRules(mount) {
       lastResult = passed;
       drawResultSymbol(resultCtx, SYMBOL_SIZE, passed);
       restartPulse(resultCanvas);
+      renderSnapshot();
       input.value = "";
 
       if (passed) {
@@ -221,4 +254,8 @@ export function initSecretRules(mount) {
   const tiers = qualifyingTiers();
   const lowest = tiers[0] || { count: RULES.length };
   startGame(lowest.count);
+
+  return {
+    snapshot: () => snapshotCanvas,
+  };
 }

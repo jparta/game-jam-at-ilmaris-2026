@@ -2,6 +2,7 @@ import { experiences } from "./experiences/registry.js";
 import { drawCountGlyph } from "./util/blocky.js";
 import { hiDPICanvas } from "./util/canvas.js";
 import { fg, toggleTheme, onThemeChange } from "./util/theme.js";
+import { saveSnapshot, loadSnapshot } from "./util/snapshot.js";
 
 const grid = document.getElementById("grid");
 const ready = experiences.filter((exp) => exp.init);
@@ -70,9 +71,32 @@ function expandTile(tile) {
   tile.style.left = "10vw";
   tile.style.width = "80vw";
   tile.style.height = "80vh";
+
+  // the experience's input (if any) should be active whenever it's open,
+  // not just the first time it was ever expanded
+  tile.querySelector("input")?.focus();
+}
+
+function captureSnapshot(tile) {
+  const api = tile._api;
+  if (!api || typeof api.snapshot !== "function") return;
+  const snapCanvas = api.snapshot();
+  if (!snapCanvas) return;
+
+  const dataUrl = snapCanvas.toDataURL("image/png");
+  saveSnapshot(tile.dataset.id, dataUrl);
+
+  const img = new Image();
+  img.onload = () => {
+    tile._thumbCanvas._snapshotImg = img;
+    redrawThumbnails(lastTileSize);
+  };
+  img.src = dataUrl;
 }
 
 function collapseTile(tile) {
+  captureSnapshot(tile);
+
   const placeholder = tile._placeholder;
   const rect = placeholder.getBoundingClientRect();
 
@@ -118,7 +142,24 @@ ready.forEach((exp, index) => {
 
   const canvas = document.createElement("canvas");
   canvas.className = "thumb";
+  tile._thumbCanvas = canvas;
+
+  const saved = loadSnapshot(exp.id);
+  if (saved) {
+    const img = new Image();
+    img.onload = () => {
+      canvas._snapshotImg = img;
+      redrawThumbnails(lastTileSize);
+    };
+    img.src = saved;
+  }
+
   canvas._draw = (ctx, w, h) => {
+    if (canvas._snapshotImg) {
+      ctx.clearRect(0, 0, w, h);
+      ctx.drawImage(canvas._snapshotImg, 0, 0, w, h);
+      return;
+    }
     const size = Math.min(w, h) * 0.6;
     drawCountGlyph(ctx, index + 1, (w - size) / 2, (h - size) / 2, size, fg());
   };
@@ -133,12 +174,12 @@ ready.forEach((exp, index) => {
 
   let initialized = false;
 
+  // Expanding only ever happens from a click on the (collapsed) tile
+  // itself. Collapsing happens on a click outside the expanded tile (see
+  // the document-level listener below) — clicks inside the experience
+  // must never close it.
   tile.addEventListener("click", () => {
-    if (tile.classList.contains("expanded")) {
-      collapseTile(tile);
-      openTile = null;
-      return;
-    }
+    if (tile.classList.contains("expanded")) return;
 
     if (openTile && openTile !== tile) {
       collapseTile(openTile);
@@ -148,10 +189,17 @@ ready.forEach((exp, index) => {
     openTile = tile;
 
     if (!initialized) {
-      exp.init(mount);
+      tile._api = exp.init(mount) || null;
       initialized = true;
     }
   });
+});
+
+document.addEventListener("click", (e) => {
+  if (!openTile) return;
+  if (openTile.contains(e.target)) return;
+  collapseTile(openTile);
+  openTile = null;
 });
 
 const themeToggle = document.createElement("div");
