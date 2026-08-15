@@ -7,13 +7,11 @@ Exper: The experiencer. User that uses the site.
 
 # The site
 
-The site is extremely minimalistic. There is no text, anywhere, including the experiences. Not even on buttons.
+The site is extremely minimalistic. There is no text, anywhere, including in the experiences. Not even on buttons. The site has minimal graphics, black and white, and blocky. You can switch black to white and vice versa by clicking a button visible at all time in the bottom left. 
 
 The site has one page. The page has a grid 2 x n of rectangles, each containing a thumbnail for an experience. There should be only as many rectangles as there are experiences ready. The grid should not cause scrolling, meaning each rectangle should be small enough that they fill the screen, with whitespace each rectangle and on the sides of the grid. The thumbnails should start with having the number of black blocks corresponding to the index + 1 of the rectangle.
 
-When you click an experience, it expands to fill 80% of the width of the page.
-
-Experiences start out with minimal graphics, black and white, and blocky. All of the design comes from the descriptions of the experiences in this file. All design has to come from the descriptions.
+When you click an experience, it expands with a two-second animation to fill 80% of the height and width of the page.
 
 
 
@@ -22,22 +20,30 @@ Experiences start out with minimal graphics, black and white, and blocky. All of
 # The experiences
 
 
-**Secret rules**
+## Secret rules
 
+### Basic UI
 There is an input line in the middle of the screen. It fills with characters when exper writes.
 
-Enter submits. The submitted text is checked against a secret rule. A thick circle or cross symbol appears based on whether the submission aligned with the rule.
+### Loop
+Enter submits. The submitted text is checked against a secret rule. A randomly generated but recognizable and unique symbol appears indicating the rule. A thick circle or cross symbol appears based on whether the submission aligned with the rule. The correctness symbol fades in and out with candence 1/1/1 seconds. After getting 3 correct in a row, the game ends. You can play again by choosing the difficulty. The difficulty menu only appears after the first game. The first time playing, the game starts at lowest difficulty.
 
-The rules have a rough a fine component, such as rough:"there must be 2 or 3 words","each word must have 3 letters" and fine:"there must be fewer than 3 instances of the letter e". Note that these rules are not very good examples. There is a fine line between a rule that is fun to figure out and annoyingly difficult. The purpose of having both rough and fine rules is to make it fun to figure out what the rules are.
+### Rules
+The rules have a rough a fine component, such as rough:"there must be 2 or 3 words","each word must have 3 letters" and fine:"there must be fewer than 3 instances of the letter e". Note that these rules are not very good examples. There is a fine line between a rule that is fun to figure out and annoyingly difficult. The purpose of having both rough and fine rules is to make it fun to figure out what the rules are. When an empty line is presented, the new rule is chosen randomly from a list whose length is based on the diffculty level. Easy (green) is 3 rules, Medium (yellow) is 6 rules, Hard (red) is 9 rules. The rules are picked randomly each time. Each difficulty level is only shown when there are enough rules available. Each rule is associated with a unique and recognizable symbol.
 
-When an empty line is presented, the new rule is chosen randomly from a list whose length is based on the diffculty level. Each rule is associated with a unique and recognizable symbol.
-
-The correct / incorrect symbol appears on the left side of the line. The rule symbol appear on the right side. Each element is evenly padded on all sides (meaning the distance to the elements around it are equally far away, in x and y separately). Basically everything is in line horizontally, in the middle of the screen in y, separated in the x.
-
+### UI detail
+The correct / incorrect symbol appears on top of the line. The rule symbol appears on the bottom. Each element is evenly padded on all sides (meaning the distance to the elements around it are equally far away, in x and y separately).
 
 
-**Networks**
+
+
+
+
+## Networks
 Create a random graph based on loops: 1. Decide on the number of nodes n 2. Loop k times: sample nodes from {0...n} until there is a repetition, this makes loop L; add edges in L to graph.
+
+### Loop
+Exper is presented with a blank canvas. Exper clicks as many times as they want. When they press any key, the algorithm runs, showing each step, one at a time. The change to the graph is reflected in the visuals. Exper can add new nodes and run the algorithm at any point. 
 
 
 **Cellular automaton**

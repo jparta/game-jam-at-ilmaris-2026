@@ -47,3 +47,37 @@ export function drawBlockyGlyph(ctx, id, x, y, size, cells = 5) {
   }
   ctx.restore();
 }
+
+// Draws `count` equal-sized black blocks, arranged in a roughly square
+// grid and centered within the given square region.
+export function drawCountGlyph(ctx, count, x, y, size) {
+  if (count <= 0) return;
+  const cols = Math.ceil(Math.sqrt(count));
+  const rows = Math.ceil(count / cols);
+  const cell = size / Math.max(cols, rows);
+  const gridW = cell * cols;
+  const gridH = cell * rows;
+  const offsetX = x + (size - gridW) / 2;
+  const offsetY = y + (size - gridH) / 2;
+  const pad = cell * 0.14;
+
+  ctx.save();
+  ctx.fillStyle = "#000";
+
+  let placed = 0;
+  for (let row = 0; row < rows && placed < count; row++) {
+    const inRow = Math.min(cols, count - placed);
+    const rowW = cell * inRow;
+    const rowOffsetX = offsetX + (gridW - rowW) / 2;
+    for (let col = 0; col < inRow; col++) {
+      ctx.fillRect(
+        rowOffsetX + col * cell + pad / 2,
+        offsetY + row * cell + pad / 2,
+        cell - pad,
+        cell - pad
+      );
+      placed++;
+    }
+  }
+  ctx.restore();
+}
