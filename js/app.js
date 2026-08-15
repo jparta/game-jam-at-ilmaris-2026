@@ -10,6 +10,10 @@ const ready = experiences.filter((exp) => exp.init);
 let openTile = null;
 const thumbCanvases = [];
 
+const overlay = document.createElement("div");
+overlay.id = "overlay";
+document.body.appendChild(overlay);
+
 function layoutGrid() {
   const cols = ready.length >= 2 ? 2 : 1;
   const rows = Math.ceil(ready.length / cols);
@@ -63,6 +67,9 @@ function expandTile(tile) {
   tile.classList.add("expanded");
   tile.style.transitionTimingFunction = "ease-in";
 
+  overlay.style.transitionTimingFunction = "ease-in";
+  overlay.classList.add("visible");
+
   // force layout so the browser commits the starting rect before we change
   // to the animated target rect — otherwise the two style writes would
   // collapse into one and there'd be nothing to transition from
@@ -102,6 +109,9 @@ function collapseTile(tile) {
   const rect = placeholder.getBoundingClientRect();
 
   tile.style.transitionTimingFunction = "ease-out";
+  overlay.style.transitionTimingFunction = "ease-out";
+  overlay.classList.remove("visible");
+
   tile.style.top = rect.top + "px";
   tile.style.left = rect.left + "px";
   tile.style.width = rect.width + "px";
