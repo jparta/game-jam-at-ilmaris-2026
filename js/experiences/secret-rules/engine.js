@@ -75,8 +75,11 @@ function restartPulse(canvas) {
 // Offscreen square canvas mirroring the last-seen game state (current rule
 // symbol + last result), used as the grid thumbnail once this experience
 // has been played (see design doc: "last game state is captured in a
-// canvas and used for the thumbnail").
-const SNAPSHOT_SIZE = 200;
+// canvas and used for the thumbnail"). Sized well above typical on-screen
+// thumbnail size so drawImage() is downscaling, not upscaling a blurry
+// low-res source, and cheap enough at this resolution to keep in
+// localStorage as a PNG data URL.
+const SNAPSHOT_SIZE = 640;
 
 export function initSecretRules(mount) {
   mount.innerHTML = "";
@@ -110,13 +113,17 @@ export function initSecretRules(mount) {
     snapshotCtx.fillStyle = bg();
     snapshotCtx.fillRect(0, 0, s, s);
 
-    const symSize = s * 0.32;
+    // two symbols stacked with equal padding above, between, and below —
+    // fills the square instead of leaving most of it blank
+    const pad = s * 0.08;
+    const symSize = (s - 3 * pad) / 2;
+
     if (currentRule) {
-      drawBlockyGlyph(snapshotCtx, currentRule.id, (s - symSize) / 2, s * 0.1, symSize, 5, fg());
+      drawBlockyGlyph(snapshotCtx, currentRule.id, (s - symSize) / 2, pad, symSize, 5, fg());
     }
     if (lastResult !== null) {
       snapshotCtx.save();
-      snapshotCtx.translate((s - symSize) / 2, s * 0.58);
+      snapshotCtx.translate((s - symSize) / 2, pad + symSize + pad);
       drawResultSymbol(snapshotCtx, symSize, lastResult);
       snapshotCtx.restore();
     }

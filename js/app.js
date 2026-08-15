@@ -61,6 +61,7 @@ function expandTile(tile) {
   tile.style.height = rect.height + "px";
 
   tile.classList.add("expanded");
+  tile.style.transitionTimingFunction = "ease-in";
 
   // force layout so the browser commits the starting rect before we change
   // to the animated target rect — otherwise the two style writes would
@@ -100,6 +101,7 @@ function collapseTile(tile) {
   const placeholder = tile._placeholder;
   const rect = placeholder.getBoundingClientRect();
 
+  tile.style.transitionTimingFunction = "ease-out";
   tile.style.top = rect.top + "px";
   tile.style.left = rect.left + "px";
   tile.style.width = rect.width + "px";
