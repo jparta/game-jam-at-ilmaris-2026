@@ -23,25 +23,42 @@ function mulberry32(seed) {
 }
 
 // Draws a symmetric blocky glyph (left-right mirrored) into a square
-// region of the given canvas context, seeded from `id`.
-export function drawBlockyGlyph(ctx, id, x, y, size, cells = 5) {
+// region of the given canvas context, seeded from `id`. Adjacent filled
+// cells share exact pixel-snapped edges (precomputed once, reused by
+// neighbors) so the shape reads as one seamless mass, not a mosaic of
+// separately-rounded rectangles with hairline gaps between them.
+export function drawBlockyGlyph(ctx, id, x, y, size, cells = 5, color = "#000") {
   const rand = mulberry32(hashString(id));
-  const cell = size / cells;
   const half = Math.ceil(cells / 2);
 
+  const xEdges = [];
+  const yEdges = [];
+  for (let i = 0; i <= cells; i++) {
+    xEdges.push(Math.round(x + (i * size) / cells));
+    yEdges.push(Math.round(y + (i * size) / cells));
+  }
+
   ctx.save();
-  ctx.fillStyle = "#000";
-  ctx.strokeStyle = "#000";
+  ctx.fillStyle = color;
 
   for (let row = 0; row < cells; row++) {
     for (let col = 0; col < half; col++) {
       if (rand() > 0.55) {
-        const cx = x + col * cell;
         const mirrorCol = cells - 1 - col;
-        const mcx = x + mirrorCol * cell;
-        const cy = y + row * cell;
-        ctx.fillRect(cx, cy, cell, cell);
-        if (mirrorCol !== col) ctx.fillRect(mcx, cy, cell, cell);
+        ctx.fillRect(
+          xEdges[col],
+          yEdges[row],
+          xEdges[col + 1] - xEdges[col],
+          yEdges[row + 1] - yEdges[row]
+        );
+        if (mirrorCol !== col) {
+          ctx.fillRect(
+            xEdges[mirrorCol],
+            yEdges[row],
+            xEdges[mirrorCol + 1] - xEdges[mirrorCol],
+            yEdges[row + 1] - yEdges[row]
+          );
+        }
       }
     }
   }
@@ -50,7 +67,7 @@ export function drawBlockyGlyph(ctx, id, x, y, size, cells = 5) {
 
 // Draws `count` equal-sized black blocks, arranged in a roughly square
 // grid and centered within the given square region.
-export function drawCountGlyph(ctx, count, x, y, size) {
+export function drawCountGlyph(ctx, count, x, y, size, color = "#000") {
   if (count <= 0) return;
   const cols = Math.ceil(Math.sqrt(count));
   const rows = Math.ceil(count / cols);
@@ -62,7 +79,7 @@ export function drawCountGlyph(ctx, count, x, y, size) {
   const pad = cell * 0.14;
 
   ctx.save();
-  ctx.fillStyle = "#000";
+  ctx.fillStyle = color;
 
   let placed = 0;
   for (let row = 0; row < rows && placed < count; row++) {

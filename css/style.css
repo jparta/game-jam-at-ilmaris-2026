@@ -4,6 +4,11 @@
   --gap: 2vmin;
 }
 
+:root.inverted {
+  --bg: #000000;
+  --fg: #ffffff;
+}
+
 * {
   box-sizing: border-box;
 }
@@ -32,7 +37,6 @@ html, body {
   background: var(--bg);
   cursor: pointer;
   overflow: hidden;
-  transition: width 0.3s ease;
 }
 
 .tile canvas {
@@ -41,18 +45,19 @@ html, body {
   height: 100%;
 }
 
+.tile-placeholder {
+  visibility: hidden;
+}
+
 .tile.expanded {
-  grid-column: 1 / -1;
-  width: 80%;
-  margin: 0 auto;
-  aspect-ratio: auto;
   cursor: default;
+  transition: top 2s ease, left 2s ease, width 2s ease, height 2s ease;
 }
 
 .tile .mount {
   display: none;
   width: 100%;
-  min-height: 60vmin;
+  height: 100%;
 }
 
 .tile.expanded canvas.thumb {
@@ -61,4 +66,29 @@ html, body {
 
 .tile.expanded .mount {
   display: block;
+}
+
+#theme-toggle {
+  position: fixed;
+  bottom: 3vmin;
+  left: 3vmin;
+  width: 6vmin;
+  height: 6vmin;
+  min-width: 32px;
+  min-height: 32px;
+  cursor: pointer;
+  z-index: 1000;
+  border: 2px solid var(--fg);
+  background: linear-gradient(135deg, var(--fg) 50%, var(--bg) 50%);
+}
+
+@keyframes result-pulse {
+  0% { opacity: 0; }
+  33.333% { opacity: 1; }
+  66.666% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+.result-pulse {
+  animation: result-pulse 3s ease-in-out;
 }

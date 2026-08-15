@@ -7,7 +7,7 @@ Exper: The experiencer. User that uses the site.
 
 # The site
 
-The site is extremely minimalistic. There is no text, anywhere, including in the experiences. Not even on buttons. The site has minimal graphics, black and white, and blocky. You can switch black to white and vice versa by clicking a button visible at all time in the bottom left. 
+The site is extremely minimalistic. There is no text, anywhere, including in the experiences. Not even on buttons. The site has minimal graphics, black and white, and blocky. You can switch black to white and vice versa by clicking a button visible at all time in the bottom left. The backgrounds are white in the default mode.
 
 The site has one page. The page has a grid 2 x n of rectangles, each containing a thumbnail for an experience. There should be only as many rectangles as there are experiences ready. The grid should not cause scrolling, meaning each rectangle should be small enough that they fill the screen, with whitespace each rectangle and on the sides of the grid. The thumbnails should start with having the number of black blocks corresponding to the index + 1 of the rectangle.
 
@@ -29,10 +29,11 @@ There is an input line in the middle of the screen. It fills with characters whe
 Enter submits. The submitted text is checked against a secret rule. A randomly generated but recognizable and unique symbol appears indicating the rule. A thick circle or cross symbol appears based on whether the submission aligned with the rule. The correctness symbol fades in and out with candence 1/1/1 seconds. After getting 3 correct in a row, the game ends. You can play again by choosing the difficulty. The difficulty menu only appears after the first game. The first time playing, the game starts at lowest difficulty.
 
 ### Rules
-The rules have a rough a fine component, such as rough:"there must be 2 or 3 words","each word must have 3 letters" and fine:"there must be fewer than 3 instances of the letter e". Note that these rules are not very good examples. There is a fine line between a rule that is fun to figure out and annoyingly difficult. The purpose of having both rough and fine rules is to make it fun to figure out what the rules are. When an empty line is presented, the new rule is chosen randomly from a list whose length is based on the diffculty level. Easy (green) is 3 rules, Medium (yellow) is 6 rules, Hard (red) is 9 rules. The rules are picked randomly each time. Each difficulty level is only shown when there are enough rules available. Each rule is associated with a unique and recognizable symbol.
+The rules have a rough a fine component, such as rough:"there must be 2 or 3 words","each word must have 3 letters" and fine:"there must be fewer than 3 instances of the letter e". Note that these rules are not very good examples. There is a fine line between a rule that is fun to figure out and annoyingly difficult. The purpose of having both rough and fine rules is to make it fun to figure out what the rules are. When an empty line is presented, the new rule is chosen randomly from a list whose length is based on the diffculty level. Easy (green) is 3 rules, Medium (yellow) is 6 rules, Hard (red) is 9 rules. The rules are picked randomly each time. Each difficulty level is only shown when there are enough rules available. Each rule is associated with a unique and recognizable symbol. The rule symbols should be seamless, without any lines between elements.
 
 ### UI detail
 The correct / incorrect symbol appears on top of the line. The rule symbol appears on the bottom. Each element is evenly padded on all sides (meaning the distance to the elements around it are equally far away, in x and y separately).
+The line has no blinking cursor. The input line is a rectangle with solid color (reverse of background color), and text is in reverse color. The input line is perfectly centered in both dimensions.
 
 
 
@@ -43,7 +44,15 @@ The correct / incorrect symbol appears on top of the line. The rule symbol appea
 Create a random graph based on loops: 1. Decide on the number of nodes n 2. Loop k times: sample nodes from {0...n} until there is a repetition, this makes loop L; add edges in L to graph.
 
 ### Loop
-Exper is presented with a blank canvas. Exper clicks as many times as they want. When they press any key, the algorithm runs, showing each step, one at a time. The change to the graph is reflected in the visuals. Exper can add new nodes and run the algorithm at any point. 
+Exper is presented with a blank canvas. Exper clicks as many times as they want. When they press any key, the algorithm runs, showing each step, one at a time. The change to the graph is reflected in the visuals. Exper can add new nodes and run the algorithm at any point.
+
+### Visuals
+Nodes are squares 30 px wide. Edges are thick lines half the thickness of the nodes. The edges stop before touching a node square.
+
+
+
+
+
 
 
 **Cellular automaton**

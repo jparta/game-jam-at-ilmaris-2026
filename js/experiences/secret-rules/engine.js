@@ -7,6 +7,7 @@
 
 import { drawBlockyGlyph } from "../../util/blocky.js";
 import { hiDPICanvas } from "../../util/canvas.js";
+import { fg, bg, onThemeChange } from "../../util/theme.js";
 import { RULES } from "./rules.js";
 
 const SYMBOL_SIZE = 64;
@@ -45,7 +46,7 @@ function drawResultSymbol(ctx, size, result) {
   const r = size * 0.32;
 
   ctx.save();
-  ctx.strokeStyle = "#000";
+  ctx.strokeStyle = fg();
   ctx.lineCap = "square";
 
   if (result === true) {
@@ -65,6 +66,12 @@ function drawResultSymbol(ctx, size, result) {
   ctx.restore();
 }
 
+function restartPulse(canvas) {
+  canvas.classList.remove("result-pulse");
+  void canvas.offsetWidth; // reflow, so re-adding the class restarts the animation
+  canvas.classList.add("result-pulse");
+}
+
 export function initSecretRules(mount) {
   mount.innerHTML = "";
 
@@ -73,33 +80,53 @@ export function initSecretRules(mount) {
   stage.style.alignItems = "center";
   stage.style.justifyContent = "center";
   stage.style.width = "100%";
-  stage.style.minHeight = "60vmin";
+  stage.style.height = "100%";
   mount.appendChild(stage);
 
   let currentPool = [];
   let currentRule = null;
   let correctStreak = 0;
+  let lastResult = null;
+
+  // canvases of the row currently on screen, kept so a theme toggle can
+  // redraw them in the new color without touching game state
+  let liveResultCtx = null;
+  let liveRuleCtx = null;
+
+  function redrawLive() {
+    if (liveResultCtx) drawResultSymbol(liveResultCtx, SYMBOL_SIZE, lastResult);
+    if (liveRuleCtx && currentRule) {
+      liveRuleCtx.clearRect(0, 0, SYMBOL_SIZE, SYMBOL_SIZE);
+      drawBlockyGlyph(liveRuleCtx, currentRule.id, 4, 4, SYMBOL_SIZE - 8, 5, fg());
+    }
+  }
+
+  onThemeChange(redrawLive);
 
   function pickNewRule(ruleCtx) {
     currentRule = currentPool[Math.floor(Math.random() * currentPool.length)];
     ruleCtx.clearRect(0, 0, SYMBOL_SIZE, SYMBOL_SIZE);
-    drawBlockyGlyph(ruleCtx, currentRule.id, 4, 4, SYMBOL_SIZE - 8, 5);
+    drawBlockyGlyph(ruleCtx, currentRule.id, 4, 4, SYMBOL_SIZE - 8, 5, fg());
   }
 
-  function buildRow() {
+  function buildColumn() {
     stage.innerHTML = "";
 
-    const row = document.createElement("div");
-    row.style.display = "flex";
-    row.style.alignItems = "center";
-    row.style.justifyContent = "center";
-    row.style.gap = "6vmin";
-    row.style.width = "100%";
+    const column = document.createElement("div");
+    column.style.display = "flex";
+    column.style.flexDirection = "column";
+    column.style.alignItems = "center";
+    column.style.justifyContent = "center";
+    column.style.gap = "6vmin";
 
     const resultCanvas = document.createElement("canvas");
     const ruleCanvas = document.createElement("canvas");
     const resultCtx = hiDPICanvas(resultCanvas, SYMBOL_SIZE, SYMBOL_SIZE);
     const ruleCtx = hiDPICanvas(ruleCanvas, SYMBOL_SIZE, SYMBOL_SIZE);
+    resultCanvas.style.opacity = "0";
+    liveResultCtx = resultCtx;
+    liveRuleCtx = ruleCtx;
+    lastResult = null;
 
     const input = document.createElement("input");
     input.type = "text";
@@ -108,16 +135,17 @@ export function initSecretRules(mount) {
     input.style.font = "4vmin monospace";
     input.style.textAlign = "center";
     input.style.border = "none";
-    input.style.borderBottom = "0.4vmin solid #000";
-    input.style.background = "transparent";
-    input.style.color = "#000";
+    input.style.background = fg();
+    input.style.color = bg();
+    input.style.caretColor = "transparent";
+    input.style.padding = "1.5vmin 3vmin";
     input.style.width = "40%";
     input.style.outline = "none";
 
-    row.appendChild(resultCanvas);
-    row.appendChild(input);
-    row.appendChild(ruleCanvas);
-    stage.appendChild(row);
+    column.appendChild(resultCanvas);
+    column.appendChild(input);
+    column.appendChild(ruleCanvas);
+    stage.appendChild(column);
 
     input.addEventListener("keydown", (e) => {
       if (e.key !== "Enter") return;
@@ -125,7 +153,9 @@ export function initSecretRules(mount) {
       if (text.length === 0) return;
 
       const passed = currentRule.check(text);
+      lastResult = passed;
       drawResultSymbol(resultCtx, SYMBOL_SIZE, passed);
+      restartPulse(resultCanvas);
       input.value = "";
 
       if (passed) {
@@ -143,14 +173,13 @@ export function initSecretRules(mount) {
     });
 
     pickNewRule(ruleCtx);
-    drawResultSymbol(resultCtx, SYMBOL_SIZE, null);
     input.focus();
   }
 
   function startGame(count) {
     correctStreak = 0;
     currentPool = sampleRules(count);
-    buildRow();
+    buildColumn();
   }
 
   function endGame() {
@@ -167,6 +196,8 @@ export function initSecretRules(mount) {
 
   function showDifficultyPicker(tiers) {
     stage.innerHTML = "";
+    liveResultCtx = null;
+    liveRuleCtx = null;
 
     const row = document.createElement("div");
     row.style.display = "flex";
