@@ -9,8 +9,7 @@ Exper: The experiencer. User that uses the site.
 
 The site is extremely minimalistic. There is no text, anywhere, including the experiences. Not even on buttons.
 
-The site has one page. The page has a grid 2 x n of rectangles, each containing a thumbnail for an experience. There should be only as many rectangles as there are experiences ready. The thumbnails should start with having the number of black blocks corresponding to the index + 1 of the rectangle.
-
+The site has one page. The page has a grid 2 x n of rectangles, each containing a thumbnail for an experience. There should be only as many rectangles as there are experiences ready. The grid should not cause scrolling, meaning each rectangle should be small enough that they fill the screen, with whitespace each rectangle and on the sides of the grid. The thumbnails should start with having the number of black blocks corresponding to the index + 1 of the rectangle.
 
 When you click an experience, it expands to fill 80% of the width of the page.
 
