@@ -51,8 +51,17 @@ Nodes are squares 30 px wide. Edges are thick lines half the thickness of the no
 
 If the exper clicks within 2\*(node width) of another node or the edge of the canvas, snap to the safe zone.
 
-**Cellular automaton**
+## Cellular automaton
 Sticks (-,|) are placed on the grid. Other direction sticks are created at the ends of the sticks if those squares are empty.
+
+### Loop
+Exper is presented with a canvas. It consists of a grid. Exper can click any cell and insert a stick. Left click inserts a horizontal stick, a right click a vertical one. The stick consists of a rectangle that occupies a fourth of the cell in the thickness dimension and the whole side length in the length dimension.
+A play button click runs the algorithm for one step. Each step adds a reverse-oriented stick at each end of the existing sticks anywhere where a cell isn't already occupied. All updates are done simultaneously. Any cell that gets both directions of sticks gets the union (AND). Visual updates to grid are done by randomly picking a cell to update. Cadence is 0.5 seconds for each update (ease-in). There is no time between the animations of updates.
+A double click starts an automatic run, where there is a second-long gap between the rounds of the algorithm. Another tap on the play button stops the automatic run. The symbol of the play button is always the play button, no matter the state.
+There is an 'x' button which clears the grid. It can be pressed at any time. If automatic run is in progressm it is stopped before clearing the grid.
+
+### UI
+Rectangular grid of 20x20 cells on the left, the buttons in a spaceous sidebar on the right. The play button is on the top.
 
 **Simulation**
 Mountain erosion. Start with Perlin noise and cast particles like rain drops on every cell from above. Apply force according to the gradient to the particles falling after which erode the path taken.
