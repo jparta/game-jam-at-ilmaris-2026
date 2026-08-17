@@ -37,7 +37,7 @@ function sampleRules(n) {
   return picked;
 }
 
-function drawResultSymbol(ctx, size, result) {
+function drawResultSymbol(ctx, size, result, color = null) {
   ctx.clearRect(0, 0, size, size);
   if (result === null) return;
 
@@ -46,7 +46,7 @@ function drawResultSymbol(ctx, size, result) {
   const r = size * 0.32;
 
   ctx.save();
-  ctx.strokeStyle = fg();
+  ctx.strokeStyle = color || fg();
   ctx.lineCap = "square";
 
   if (result === true) {
@@ -102,16 +102,30 @@ export function initSecretRules(mount) {
   let correctStreak = 0;
   let lastResult = null;
 
-  // canvases of the row currently on screen, kept so a theme toggle can
-  // redraw them in the new color without touching game state
+  // elements of the row currently on screen, kept so a theme toggle can
+  // recolor them in place without touching game state
   let liveResultCtx = null;
   let liveRuleCtx = null;
+  let liveInput = null;
 
+  // the input is a solid block of the foreground color with knocked-out
+  // text, so both of its colors have to be reapplied on a theme flip —
+  // inline styles set at build time don't track the CSS variables
+  function paintInput(input) {
+    input.style.background = fg();
+    input.style.color = bg();
+  }
+
+  // Always rendered in the canonical light palette (white ground, black
+  // ink) regardless of the theme in effect when it was captured. The PNG
+  // bakes its colors in permanently, so a snapshot taken in inverted mode
+  // would stay white-on-black forever and clash once the theme flipped
+  // back. app.js inverts it at draw time instead (see canvas._draw).
   function renderSnapshot() {
     const s = SNAPSHOT_SIZE;
+    snapshotCtx.save();
+    snapshotCtx.globalCompositeOperation = "source-over";
     snapshotCtx.clearRect(0, 0, s, s);
-    snapshotCtx.fillStyle = bg();
-    snapshotCtx.fillRect(0, 0, s, s);
 
     // two symbols stacked with equal padding above, between, and below —
     // fills the square instead of leaving most of it blank
@@ -119,17 +133,27 @@ export function initSecretRules(mount) {
     const symSize = (s - 3 * pad) / 2;
 
     if (currentRule) {
-      drawBlockyGlyph(snapshotCtx, currentRule.id, (s - symSize) / 2, pad, symSize, 5, fg());
+      drawBlockyGlyph(snapshotCtx, currentRule.id, (s - symSize) / 2, pad, symSize, 5, "#000000");
     }
     if (lastResult !== null) {
       snapshotCtx.save();
       snapshotCtx.translate((s - symSize) / 2, pad + symSize + pad);
-      drawResultSymbol(snapshotCtx, symSize, lastResult);
+      drawResultSymbol(snapshotCtx, symSize, lastResult, "#000000");
       snapshotCtx.restore();
     }
+
+    // paint the ground *behind* what was drawn: drawResultSymbol clears
+    // its own square before stroking, which would punch a transparent
+    // hole through a background painted up front and let the tile's own
+    // color show through the snapshot
+    snapshotCtx.globalCompositeOperation = "destination-over";
+    snapshotCtx.fillStyle = "#ffffff";
+    snapshotCtx.fillRect(0, 0, s, s);
+    snapshotCtx.restore();
   }
 
   function redrawLive() {
+    if (liveInput) paintInput(liveInput);
     if (liveResultCtx) drawResultSymbol(liveResultCtx, SYMBOL_SIZE, lastResult);
     if (liveRuleCtx && currentRule) {
       liveRuleCtx.clearRect(0, 0, SYMBOL_SIZE, SYMBOL_SIZE);
@@ -173,8 +197,8 @@ export function initSecretRules(mount) {
     input.style.font = "4vmin monospace";
     input.style.textAlign = "center";
     input.style.border = "none";
-    input.style.background = fg();
-    input.style.color = bg();
+    paintInput(input);
+    liveInput = input;
     input.style.caretColor = "transparent";
     input.style.cursor = "default";
     input.style.padding = "1.5vmin 3vmin";
@@ -238,6 +262,7 @@ export function initSecretRules(mount) {
     stage.innerHTML = "";
     liveResultCtx = null;
     liveRuleCtx = null;
+    liveInput = null;
 
     const row = document.createElement("div");
     row.style.display = "flex";

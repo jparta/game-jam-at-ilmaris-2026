@@ -1,7 +1,7 @@
 import { experiences } from "./experiences/registry.js";
 import { drawCountGlyph } from "./util/blocky.js";
 import { hiDPICanvas } from "./util/canvas.js";
-import { fg, toggleTheme, onThemeChange } from "./util/theme.js";
+import { fg, isInverted, toggleTheme, onThemeChange } from "./util/theme.js";
 import { saveSnapshot, loadSnapshot } from "./util/snapshot.js";
 
 const grid = document.getElementById("grid");
@@ -169,7 +169,13 @@ ready.forEach((exp, index) => {
   canvas._draw = (ctx, w, h) => {
     if (canvas._snapshotImg) {
       ctx.clearRect(0, 0, w, h);
+      // snapshots are stored in the canonical light palette, so the dark
+      // theme needs them flipped — otherwise a played tile stays a bright
+      // white block on an otherwise inverted page
+      ctx.save();
+      if (isInverted()) ctx.filter = "invert(1)";
       ctx.drawImage(canvas._snapshotImg, 0, 0, w, h);
+      ctx.restore();
       return;
     }
     const size = Math.min(w, h) * 0.6;
@@ -210,6 +216,10 @@ ready.forEach((exp, index) => {
 document.addEventListener("click", (e) => {
   if (!openTile) return;
   if (openTile.contains(e.target)) return;
+  // the theme toggle is always-visible chrome, not "outside the
+  // experience" in the sense the design doc means — flipping colors
+  // must not close whatever is open
+  if (e.target.closest("#theme-toggle")) return;
   collapseTile(openTile);
   openTile = null;
 });
