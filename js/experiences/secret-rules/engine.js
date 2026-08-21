@@ -6,12 +6,26 @@
 // hand, not generated.
 
 import { drawBlockyGlyph } from "../../util/blocky.js";
-import { hiDPICanvas } from "../../util/canvas.js";
 import { fg, bg, onThemeChange } from "../../util/theme.js";
 import { RULES } from "./rules.js";
 
-const SYMBOL_SIZE = 64;
+// Symbols are drawn once into a fixed high-resolution backing store and
+// then sized on screen purely in viewport units, so they scale with the
+// window (and stay sharp doing it) without needing to be re-rendered on
+// every resize.
+const SYMBOL_RES = 256;
+const SYMBOL_CSS_SIZE = "12vmin";
+const GLYPH_INSET = SYMBOL_RES * 0.0625;
 const CORRECT_TO_WIN = 3;
+
+function makeSymbolCanvas() {
+  const canvas = document.createElement("canvas");
+  canvas.width = SYMBOL_RES;
+  canvas.height = SYMBOL_RES;
+  canvas.style.width = SYMBOL_CSS_SIZE;
+  canvas.style.height = SYMBOL_CSS_SIZE;
+  return canvas;
+}
 
 // Easy/Medium/Hard from the design doc: each tier's "list length" is how
 // many rules get sampled into play for that game. A tier is only offered
@@ -154,10 +168,10 @@ export function initSecretRules(mount) {
 
   function redrawLive() {
     if (liveInput) paintInput(liveInput);
-    if (liveResultCtx) drawResultSymbol(liveResultCtx, SYMBOL_SIZE, lastResult);
+    if (liveResultCtx) drawResultSymbol(liveResultCtx, SYMBOL_RES, lastResult);
     if (liveRuleCtx && currentRule) {
-      liveRuleCtx.clearRect(0, 0, SYMBOL_SIZE, SYMBOL_SIZE);
-      drawBlockyGlyph(liveRuleCtx, currentRule.id, 4, 4, SYMBOL_SIZE - 8, 5, fg());
+      liveRuleCtx.clearRect(0, 0, SYMBOL_RES, SYMBOL_RES);
+      drawBlockyGlyph(liveRuleCtx, currentRule.id, GLYPH_INSET, GLYPH_INSET, SYMBOL_RES - 2 * GLYPH_INSET, 5, fg());
     }
     renderSnapshot();
   }
@@ -166,25 +180,30 @@ export function initSecretRules(mount) {
 
   function pickNewRule(ruleCtx) {
     currentRule = currentPool[Math.floor(Math.random() * currentPool.length)];
-    ruleCtx.clearRect(0, 0, SYMBOL_SIZE, SYMBOL_SIZE);
-    drawBlockyGlyph(ruleCtx, currentRule.id, 4, 4, SYMBOL_SIZE - 8, 5, fg());
+    ruleCtx.clearRect(0, 0, SYMBOL_RES, SYMBOL_RES);
+    drawBlockyGlyph(ruleCtx, currentRule.id, GLYPH_INSET, GLYPH_INSET, SYMBOL_RES - 2 * GLYPH_INSET, 5, fg());
     renderSnapshot();
   }
 
   function buildColumn() {
     stage.innerHTML = "";
 
+    // space-evenly, not center-with-a-gap: the design doc asks for equal
+    // spacing between siblings *and* between them and the container edge.
+    // The result and rule symbols are the same size, so distributing all
+    // three evenly still leaves the input exactly at the centre.
     const column = document.createElement("div");
     column.style.display = "flex";
     column.style.flexDirection = "column";
     column.style.alignItems = "center";
-    column.style.justifyContent = "center";
-    column.style.gap = "6vmin";
+    column.style.justifyContent = "space-evenly";
+    column.style.width = "100%";
+    column.style.height = "100%";
 
-    const resultCanvas = document.createElement("canvas");
-    const ruleCanvas = document.createElement("canvas");
-    const resultCtx = hiDPICanvas(resultCanvas, SYMBOL_SIZE, SYMBOL_SIZE);
-    const ruleCtx = hiDPICanvas(ruleCanvas, SYMBOL_SIZE, SYMBOL_SIZE);
+    const resultCanvas = makeSymbolCanvas();
+    const ruleCanvas = makeSymbolCanvas();
+    const resultCtx = resultCanvas.getContext("2d");
+    const ruleCtx = ruleCanvas.getContext("2d");
     resultCanvas.style.opacity = "0";
     liveResultCtx = resultCtx;
     liveRuleCtx = ruleCtx;
@@ -217,7 +236,7 @@ export function initSecretRules(mount) {
 
       const passed = currentRule.check(text);
       lastResult = passed;
-      drawResultSymbol(resultCtx, SYMBOL_SIZE, passed);
+      drawResultSymbol(resultCtx, SYMBOL_RES, passed);
       restartPulse(resultCanvas);
       renderSnapshot();
       input.value = "";
@@ -267,8 +286,8 @@ export function initSecretRules(mount) {
     const row = document.createElement("div");
     row.style.display = "flex";
     row.style.alignItems = "center";
-    row.style.justifyContent = "center";
-    row.style.gap = "6vmin";
+    row.style.justifyContent = "space-evenly";
+    row.style.width = "100%";
 
     for (const tier of tiers) {
       const btn = document.createElement("div");

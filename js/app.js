@@ -19,15 +19,25 @@ function layoutGrid() {
   const rows = Math.ceil(ready.length / cols);
   const vw = window.innerWidth;
   const vh = window.innerHeight;
-  const gap = Math.min(vw, vh) * 0.04;
 
-  const maxTileW = (vw - gap * (cols + 1)) / cols;
-  const maxTileH = (vh - gap * (rows + 1)) / rows;
+  // minimum breathing room; the tiles are square, so whichever axis is
+  // tighter decides how big they can be
+  const minGap = Math.min(vw, vh) * 0.04;
+  const maxTileW = (vw - minGap * (cols + 1)) / cols;
+  const maxTileH = (vh - minGap * (rows + 1)) / rows;
   const tile = Math.max(40, Math.min(maxTileW, maxTileH));
+
+  // hand the leftover space back out equally across every gap in the axis,
+  // counting the two against the viewport edges — so the space between two
+  // tiles matches the space between a tile and the edge
+  const gapX = (vw - cols * tile) / (cols + 1);
+  const gapY = (vh - rows * tile) / (rows + 1);
 
   grid.style.gridTemplateColumns = `repeat(${cols}, ${tile}px)`;
   grid.style.gridAutoRows = `${tile}px`;
-  grid.style.gap = `${gap}px`;
+  grid.style.columnGap = `${gapX}px`;
+  grid.style.rowGap = `${gapY}px`;
+  grid.style.padding = `${gapY}px ${gapX}px`;
 
   lastTileSize = tile;
   redrawThumbnails(tile);
@@ -35,7 +45,9 @@ function layoutGrid() {
 
 function redrawThumbnails(tile) {
   for (const canvas of thumbCanvases) {
-    const ctx = hiDPICanvas(canvas, tile, tile);
+    // the stylesheet sizes these to fill the tile, so don't let the helper
+    // pin an inline px size on them
+    const ctx = hiDPICanvas(canvas, tile, tile, false);
     canvas._draw(ctx, tile, tile);
   }
 }
@@ -64,7 +76,10 @@ function expandTile(tile) {
   tile.style.width = rect.width + "px";
   tile.style.height = rect.height + "px";
 
-  tile.classList.add("expanded");
+  // .expanded drives the geometry animation and must outlive a close;
+  // .open drives the thumbnail/experience crossfade and is dropped the
+  // instant closing starts
+  tile.classList.add("expanded", "open");
   tile.style.transitionTimingFunction = "ease-in";
 
   overlay.style.transitionTimingFunction = "ease-in";
@@ -111,6 +126,9 @@ function collapseTile(tile) {
   tile.style.transitionTimingFunction = "ease-out";
   overlay.style.transitionTimingFunction = "ease-out";
   overlay.classList.remove("visible");
+  // start the crossfade back to the thumbnail now, alongside the shrink —
+  // .expanded stays until the geometry animation ends
+  tile.classList.remove("open");
 
   tile.style.top = rect.top + "px";
   tile.style.left = rect.left + "px";

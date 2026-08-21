@@ -1,7 +1,6 @@
 :root {
   --bg: #ffffff;
   --fg: #000000;
-  --gap: 2vmin;
 }
 
 :root.inverted {
@@ -24,8 +23,10 @@ html, body {
 
 #grid {
   display: grid;
-  justify-content: center;
-  align-content: center;
+  /* gaps and padding are computed in app.js so that every gap — including
+     the ones against the viewport edges — comes out equal within an axis */
+  justify-content: start;
+  align-content: start;
   width: 100%;
   height: 100vh;
   overflow: hidden;
@@ -33,16 +34,48 @@ html, body {
 
 .tile {
   position: relative;
-  border: 3px solid var(--fg);
+  border: 0.4vmin solid var(--fg);
   background: var(--bg);
   cursor: pointer;
   overflow: hidden;
 }
 
-.tile canvas {
+/* thumbnail and experience are stacked in the same box so they can
+   crossfade; neither may use display:none, which cannot be transitioned */
+.tile > canvas.thumb,
+.tile > .mount {
+  position: absolute;
+  inset: 0;
   display: block;
   width: 100%;
   height: 100%;
+}
+
+/* The crossfade is keyed on .open, not .expanded, because the two have
+   different lifetimes: .expanded has to survive the whole closing
+   animation (it carries the geometry transition below), while the fade
+   must start the moment closing begins. Timing mirrors the tile's own
+   animation: ease-in opening (the .open rules), ease-out closing (base). */
+.tile > canvas.thumb {
+  opacity: 1;
+  transition: opacity 2s ease-out;
+}
+
+.tile > .mount {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 2s ease-out;
+}
+
+.tile.open > canvas.thumb {
+  opacity: 0;
+  transition-timing-function: ease-in;
+}
+
+.tile.open > .mount {
+  opacity: 1;
+  pointer-events: auto;
+  transition-timing-function: ease-in;
 }
 
 .tile-placeholder {
@@ -69,31 +102,15 @@ html, body {
   pointer-events: auto;
 }
 
-.tile .mount {
-  display: none;
-  width: 100%;
-  height: 100%;
-}
-
-.tile.expanded canvas.thumb {
-  display: none;
-}
-
-.tile.expanded .mount {
-  display: block;
-}
-
 #theme-toggle {
   position: fixed;
   bottom: 3vmin;
   left: 3vmin;
   width: 6vmin;
   height: 6vmin;
-  min-width: 32px;
-  min-height: 32px;
   cursor: pointer;
   z-index: 1000;
-  border: 2px solid var(--fg);
+  border: 0.3vmin solid var(--fg);
   background: linear-gradient(135deg, var(--fg) 50%, var(--bg) 50%);
 }
 
