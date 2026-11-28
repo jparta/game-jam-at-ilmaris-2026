@@ -21,3 +21,4 @@
 - **Computer snakes circling food.** Decided by the human: 250 ms of random steering instead of tightening the turn.
 - **Sliders.** Decided by the human: steering is too aggressive and there is too little food; sliders for the numbers, with a button that copies the settings.
 - **Settings text boxes.** Decided by the human: the value next to each slider is a text box.
+- **Pasting and keeping settings.** Decided by the human: settings can be pasted, and they don't reset when the experience resets. The agent keeps them in localStorage, so they survive page reloads too.

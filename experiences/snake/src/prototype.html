@@ -24,7 +24,7 @@
   <div class="row"><span id="readout"></span></div>
   <details><summary>settings</summary>
     <div id="settings-sliders"></div>
-    <div class="row" style="margin-top:6px"><button id="copy-settings-button" type="button">copy settings</button><button id="default-settings-button" type="button">defaults</button><span id="copy-status"></span></div>
+    <div class="row" style="margin-top:6px"><button id="copy-settings-button" type="button">copy settings</button><button id="paste-settings-button" type="button">paste settings</button><button id="default-settings-button" type="button">defaults</button><span id="copy-status"></span></div>
   </details>
 </div>
 <script>
@@ -63,7 +63,31 @@ const SETTING_DEFINITIONS = {
   computerRandomSteeringSeconds: { label: "computer random steering after a full round, s", min: 0, max: 2, step: 0.05, value: 0.25 },
 };
 const settingDefaults = () => Object.fromEntries(Object.entries(SETTING_DEFINITIONS).map(([key, definition]) => [key, definition.value]));
-let settings = settingDefaults();
+
+// Paste: reads JSON copied with "copy settings" from the clipboard; if the browser doesn't allow
+// reading the clipboard, asks for it in a prompt.
+async function readPastedText() {
+  try { return await navigator.clipboard.readText(); } catch {}
+  return window.prompt("Paste settings (JSON):") || "";
+}
+// Settings are kept in this browser (localStorage), so they survive resets and page reloads.
+// Prototype tooling only. Failing storage (private windows) just means defaults on every load.
+function loadStoredSettings(storageKey) {
+  try { return JSON.parse(localStorage.getItem(storageKey)) || null; } catch { return null; }
+}
+function storeSettings(storageKey, value) {
+  try { localStorage.setItem(storageKey, JSON.stringify(value)); } catch {}
+}
+// Keeps only known keys with numeric values.
+function knownNumericSettings(source, allowedKeys) {
+  const result = {};
+  for (const key of allowedKeys) if (source && typeof source[key] === "number" && Number.isFinite(source[key])) result[key] = source[key];
+  return result;
+}
+const SETTINGS_STORAGE_KEY = "snake-prototype-settings";
+// Defaults, overridden by stored values for the same keys.
+let settings = { ...settingDefaults(), ...knownNumericSettings(loadStoredSettings(SETTINGS_STORAGE_KEY), Object.keys(SETTING_DEFINITIONS)) };
+const storeAllSettings = () => storeSettings(SETTINGS_STORAGE_KEY, settings);
 
 const canvas = document.getElementById("canvas");
 const context = canvas.getContext("2d");
@@ -339,12 +363,12 @@ function buildSettingsSliders() {
     // The value box can be typed into, also beyond the slider's range. Enter or leaving the box applies it.
     const valueBox = Object.assign(document.createElement("input"), { type: "text", inputMode: "decimal", value: settings[key] });
     valueBox.setAttribute("aria-label", definition.label);
-    slider.addEventListener("input", () => { settings[key] = Number(slider.value); valueBox.value = slider.value; });
+    slider.addEventListener("input", () => { settings[key] = Number(slider.value); valueBox.value = slider.value; storeAllSettings(); });
     slider.addEventListener("change", () => slider.blur());
     valueBox.addEventListener("change", () => {
       const typed = Number(valueBox.value.replace(",", "."));
       if (valueBox.value.trim() === "" || !Number.isFinite(typed)) { valueBox.value = settings[key]; return; }
-      settings[key] = typed; slider.value = typed; valueBox.value = typed;
+      settings[key] = typed; slider.value = typed; valueBox.value = typed; storeAllSettings();
     });
     valueBox.addEventListener("keydown", event => { if (event.key === "Enter") valueBox.blur(); });
     row.append(definition.label, slider, valueBox);
@@ -363,7 +387,17 @@ document.getElementById("copy-settings-button").addEventListener("click", async 
   copyStatus.textContent = (await copyText(JSON.stringify({ experience: "snake", settings }, null, 2))) ? "copied" : "copy failed";
   setTimeout(() => (copyStatus.textContent = ""), 1500);
 });
-document.getElementById("default-settings-button").addEventListener("click", event => { event.currentTarget.blur(); settings = settingDefaults(); buildSettingsSliders(); });
+document.getElementById("default-settings-button").addEventListener("click", event => { event.currentTarget.blur(); settings = settingDefaults(); storeAllSettings(); buildSettingsSliders(); });
+// Unknown keys in pasted settings are ignored.
+document.getElementById("paste-settings-button").addEventListener("click", async event => {
+  event.currentTarget.blur();
+  let pasted;
+  try { pasted = JSON.parse(await readPastedText()); } catch { pasted = null; }
+  const values = knownNumericSettings(pasted && (pasted.settings || pasted), Object.keys(SETTING_DEFINITIONS));
+  if (Object.keys(values).length) { Object.assign(settings, values); storeAllSettings(); buildSettingsSliders(); }
+  copyStatus.textContent = Object.keys(values).length ? `pasted ${Object.keys(values).length}` : "nothing to paste";
+  setTimeout(() => (copyStatus.textContent = ""), 1500);
+});
 buildSettingsSliders();
 
 let previousFrameTime = performance.now();

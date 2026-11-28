@@ -24,3 +24,4 @@
 - **Seconds per node.** Decided by the human: horizontal scroll changes the seconds per node.
 - **Rate limits.** Decided by the human: enough to pause and retry when the limit is hit.
 - **Rate-limit backoff.** Decided by the human: long pauses are too much; slow down a little instead, by temporarily lengthening the time between requests.
+- **Request pacing.** Decided by the human: up to 5 requests at once, sent 100 ms apart, with bursting allowed in a 30-second window. Right after a request is sent, if the expected requests per minute reach the limit, the time between requests grows by 5%.

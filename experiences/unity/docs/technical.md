@@ -37,7 +37,7 @@ Weighting by 1 / distance² makes the nearer leader count much more, so as the l
 - The reset button in the top-right corner fades in 8 seconds after the scenario starts. It clears the dots and picks a different scenario.
 - Prototype-only: the scenario selector, a readout, and the settings panel.
 
-Prototype-only settings panel: a slider for each tunable number with a text box next to it (typing a value and pressing Enter or leaving the box applies it, also beyond the slider's range), a "copy settings" button that copies the current values as JSON to the clipboard (so the human can paste them back to the agent), and a "defaults" button. Each prototype has its own copy of the panel code, to keep each prototype a single self-contained file; the panel isn't meant for the final experience.
+Prototype-only settings panel: a slider for each tunable number with a text box next to it (typing a value and pressing Enter or leaving the box applies it, also beyond the slider's range), a "copy settings" button that copies the current values as JSON to the clipboard (so the human can paste them back to the agent), a "paste settings" button that applies such JSON from the clipboard (or from a prompt, if the browser doesn't allow reading the clipboard; unknown keys are ignored, and in Unity the scenario named in the JSON is shown), and a "defaults" button. Settings are kept in the browser's localStorage, so they survive the reset button and page reloads; "defaults" replaces the stored values. Each prototype has its own copy of the panel code, to keep each prototype a single self-contained file; the panel isn't meant for the final experience.
 
 Moves still running when the next move starts snap to their end first.
 

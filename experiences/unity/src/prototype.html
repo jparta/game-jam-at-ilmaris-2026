@@ -36,7 +36,7 @@
   <div class="row"><label>scenario <select id="scenario-select"></select></label> <span id="readout"></span></div>
   <details open><summary>settings for this scenario</summary>
     <div id="settings-sliders"></div>
-    <div class="row" style="margin-top:6px"><button id="copy-settings-button" type="button">copy settings</button><button id="default-settings-button" type="button">defaults</button><span id="copy-status"></span></div>
+    <div class="row" style="margin-top:6px"><button id="copy-settings-button" type="button">copy settings</button><button id="paste-settings-button" type="button">paste settings</button><button id="default-settings-button" type="button">defaults</button><span id="copy-status"></span></div>
   </details>
 </div>
 <script>
@@ -78,7 +78,35 @@ const DEFAULT_SETTINGS_BY_SCENARIO = {
     followerCloseMinimum: 0.15, followerCloseMaximum: 0.25, followerAngleErrorDegrees: 45, followerArrivalDistance: 0.03,
   },
 };
+
+// Paste: reads JSON copied with "copy settings" from the clipboard; if the browser doesn't allow
+// reading the clipboard, asks for it in a prompt.
+async function readPastedText() {
+  try { return await navigator.clipboard.readText(); } catch {}
+  return window.prompt("Paste settings (JSON):") || "";
+}
+// Settings are kept in this browser (localStorage), so they survive resets and page reloads.
+// Prototype tooling only. Failing storage (private windows) just means defaults on every load.
+function loadStoredSettings(storageKey) {
+  try { return JSON.parse(localStorage.getItem(storageKey)) || null; } catch { return null; }
+}
+function storeSettings(storageKey, value) {
+  try { localStorage.setItem(storageKey, JSON.stringify(value)); } catch {}
+}
+// Keeps only known keys with numeric values.
+function knownNumericSettings(source, allowedKeys) {
+  const result = {};
+  for (const key of allowedKeys) if (source && typeof source[key] === "number" && Number.isFinite(source[key])) result[key] = source[key];
+  return result;
+}
+const SETTINGS_STORAGE_KEY = "unity-prototype-settings";
+// Defaults, overridden by stored values for the same keys.
 const settingsByScenario = JSON.parse(JSON.stringify(DEFAULT_SETTINGS_BY_SCENARIO));
+const storedSettingsByScenario = loadStoredSettings(SETTINGS_STORAGE_KEY) || {};
+for (const name of Object.keys(settingsByScenario)) {
+  Object.assign(settingsByScenario[name], knownNumericSettings(storedSettingsByScenario[name], Object.keys(settingsByScenario[name])));
+}
+const storeAllSettings = () => storeSettings(SETTINGS_STORAGE_KEY, settingsByScenario);
 
 // ---------- geometry helpers ----------
 let viewWidth = 0, viewHeight = 0;
@@ -296,11 +324,11 @@ function buildSettingsSliders() {
     // The value box can be typed into, also beyond the slider's range. Enter or leaving the box applies it.
     const valueBox = Object.assign(document.createElement("input"), { type: "text", inputMode: "decimal", value: settings[key] });
     valueBox.setAttribute("aria-label", definition.label);
-    slider.addEventListener("input", () => { settings[key] = Number(slider.value); valueBox.value = slider.value; });
+    slider.addEventListener("input", () => { settings[key] = Number(slider.value); valueBox.value = slider.value; storeAllSettings(); });
     valueBox.addEventListener("change", () => {
       const typed = Number(valueBox.value.replace(",", "."));
       if (valueBox.value.trim() === "" || !Number.isFinite(typed)) { valueBox.value = settings[key]; return; }
-      settings[key] = typed; slider.value = typed; valueBox.value = typed;
+      settings[key] = typed; slider.value = typed; valueBox.value = typed; storeAllSettings();
     });
     valueBox.addEventListener("keydown", event => { if (event.key === "Enter") valueBox.blur(); });
     row.append(definition.label, slider, valueBox);
@@ -319,8 +347,22 @@ document.getElementById("copy-settings-button").addEventListener("click", async 
   copyStatus.textContent = (await copyText(text)) ? "copied" : "copy failed";
   setTimeout(() => (copyStatus.textContent = ""), 1500);
 });
+// Pasted settings go to the scenario named in them (the current one if none is named), and that
+// scenario is shown. Unknown keys are ignored.
+document.getElementById("paste-settings-button").addEventListener("click", async () => {
+  let pasted;
+  try { pasted = JSON.parse(await readPastedText()); } catch { pasted = null; }
+  const scenarioName = pasted && SCENARIOS[pasted.scenario] ? pasted.scenario : scenarioSelect.value;
+  const values = knownNumericSettings(pasted && (pasted.settings || pasted), Object.keys(settingsByScenario[scenarioName]));
+  if (!Object.keys(values).length) { copyStatus.textContent = "nothing to paste"; setTimeout(() => (copyStatus.textContent = ""), 1500); return; }
+  Object.assign(settingsByScenario[scenarioName], values);
+  storeAllSettings();
+  if (scenarioName !== scenarioSelect.value) { scenarioSelect.value = scenarioName; startOver(); } else buildSettingsSliders();
+  copyStatus.textContent = `pasted ${Object.keys(values).length}`; setTimeout(() => (copyStatus.textContent = ""), 1500);
+});
 document.getElementById("default-settings-button").addEventListener("click", () => {
   settingsByScenario[scenarioSelect.value] = { ...DEFAULT_SETTINGS_BY_SCENARIO[scenarioSelect.value] };
+  storeAllSettings();
   buildSettingsSliders();
 });
 
