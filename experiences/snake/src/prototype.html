@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Snake prototype</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #ffffff; font: 12px system-ui, sans-serif; }
+  canvas { display: block; width: 100%; height: 100%; }
+  /* Prototype-only controls, not part of the experience. */
+  #prototype-controls {
+    position: fixed; right: 8px; bottom: 8px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+    background: #f1f1f1; border: 1px solid #c8c8c8; padding: 6px 8px; color: #333;
+  }
+  #click-to-start { position: fixed; left: 8px; top: 8px; color: #888; }
+</style>
+</head>
+<body>
+<canvas id="canvas" tabindex="0"></canvas>
+<div id="click-to-start">click here, then steer with the left and right arrow keys</div>
+<div id="prototype-controls">
+  <label>growth per second <input id="growth-input" type="range" min="0" max="40" step="1" value="8"></label>
+  <span id="growth-label"></span>
+  <button id="reset-button" type="button">reset</button>
+</div>
+<script>
+// All sizes are in CSS pixels; the canvas is scaled for the device pixel ratio when drawing.
+const SNAKE_SPEED_PIXELS_PER_SECOND = 150;
+const TURN_RATE_RADIANS_PER_SECOND = 3.2;
+const BODY_POINT_SPACING_PIXELS = 4;
+const SNAKE_THICKNESS_PIXELS = 10;
+const INITIAL_BODY_POINT_COUNT = 140;
+// Body points this close to the head (measured along the body) can never count as a self-hit.
+const BODY_POINTS_IGNORED_NEAR_HEAD = Math.ceil((SNAKE_THICKNESS_PIXELS * 2) / BODY_POINT_SPACING_PIXELS);
+const SELF_HIT_DISTANCE_PIXELS = SNAKE_THICKNESS_PIXELS * 0.8;
+
+const canvas = document.getElementById("canvas");
+const context = canvas.getContext("2d");
+const growthInput = document.getElementById("growth-input");
+const growthLabel = document.getElementById("growth-label");
+
+let viewWidth = 0, viewHeight = 0;
+function resizeCanvas() {
+  const ratio = window.devicePixelRatio || 1;
+  viewWidth = canvas.clientWidth; viewHeight = canvas.clientHeight;
+  canvas.width = Math.round(viewWidth * ratio); canvas.height = Math.round(viewHeight * ratio);
+}
+window.addEventListener("resize", resizeCanvas);
+resizeCanvas();
+
+const pressedArrowKeys = new Set();
+canvas.addEventListener("keydown", event => {
+  if (event.key === "ArrowLeft" || event.key === "ArrowRight") { pressedArrowKeys.add(event.key); event.preventDefault(); }
+});
+canvas.addEventListener("keyup", event => pressedArrowKeys.delete(event.key));
+canvas.addEventListener("pointerdown", () => { canvas.focus(); document.getElementById("click-to-start").hidden = true; });
+
+// A snake is a head position plus body points behind it, ordered from the head to the tail.
+function createSnake(headX, headY, headingRadians, bodyPoints, controlledBy) {
+  return {
+    headX, headY, headingRadians, bodyPoints, controlledBy,
+    targetBodyPointCount: bodyPoints.length,
+    distanceSinceLastBodyPoint: 0,
+    wanderTurnDirection: 0, secondsUntilWanderChange: 0,
+  };
+}
+
+let snakes = [];
+function resetGame() {
+  const startX = viewWidth / 2, startY = viewHeight / 2;
+  const bodyPoints = [];
+  for (let index = 0; index < INITIAL_BODY_POINT_COUNT; index++) {
+    bodyPoints.push({ x: startX - index * BODY_POINT_SPACING_PIXELS, y: startY });
+  }
+  snakes = [createSnake(startX, startY, 0, bodyPoints, "player")];
+}
+document.getElementById("reset-button").addEventListener("click", resetGame);
+resetGame();
+
+function wrapCoordinate(value, size) { return ((value % size) + size) % size; }
+
+function steer(snake, elapsedSeconds) {
+  let turnDirection = 0;
+  if (snake.controlledBy === "player") {
+    if (pressedArrowKeys.has("ArrowLeft")) turnDirection -= 1;
+    if (pressedArrowKeys.has("ArrowRight")) turnDirection += 1;
+  } else {
+    // Computer player for the prototype: wanders by turning in a random direction for a random time.
+    snake.secondsUntilWanderChange -= elapsedSeconds;
+    if (snake.secondsUntilWanderChange <= 0) {
+      snake.wanderTurnDirection = [-1, -0.5, 0, 0, 0.5, 1][Math.floor(Math.random() * 6)];
+      snake.secondsUntilWanderChange = 0.4 + Math.random() * 1.2;
+    }
+    turnDirection = snake.wanderTurnDirection;
+  }
+  snake.headingRadians += turnDirection * TURN_RATE_RADIANS_PER_SECOND * elapsedSeconds;
+}
+
+function moveSnake(snake, elapsedSeconds) {
+  const step = SNAKE_SPEED_PIXELS_PER_SECOND * elapsedSeconds;
+  snake.headX = wrapCoordinate(snake.headX + Math.cos(snake.headingRadians) * step, viewWidth);
+  snake.headY = wrapCoordinate(snake.headY + Math.sin(snake.headingRadians) * step, viewHeight);
+  snake.distanceSinceLastBodyPoint += step;
+  while (snake.distanceSinceLastBodyPoint >= BODY_POINT_SPACING_PIXELS) {
+    snake.distanceSinceLastBodyPoint -= BODY_POINT_SPACING_PIXELS;
+    snake.bodyPoints.unshift({ x: snake.headX, y: snake.headY });
+  }
+  snake.targetBodyPointCount += Number(growthInput.value) * elapsedSeconds;
+  while (snake.bodyPoints.length > Math.floor(snake.targetBodyPointCount)) snake.bodyPoints.pop();
+}
+
+// Returns the index of the body point the head hit, or -1.
+function findSelfHitIndex(snake) {
+  for (let index = BODY_POINTS_IGNORED_NEAR_HEAD; index < snake.bodyPoints.length; index++) {
+    const point = snake.bodyPoints[index];
+    if (Math.hypot(point.x - snake.headX, point.y - snake.headY) < SELF_HIT_DISTANCE_PIXELS) return index;
+  }
+  return -1;
+}
+
+// The body behind the hit point becomes a new snake, with its head at the hit point,
+// moving the way the body was moving there, controlled by the computer.
+function splitSnakeAt(snake, hitIndex) {
+  const detachedBodyPoints = snake.bodyPoints.splice(hitIndex);
+  snake.targetBodyPointCount = snake.bodyPoints.length;
+  if (detachedBodyPoints.length < 2) return;
+  const newHead = detachedBodyPoints[0], pointBehindNewHead = detachedBodyPoints[1];
+  const heading = Math.atan2(newHead.y - pointBehindNewHead.y, newHead.x - pointBehindNewHead.x);
+  snakes.push(createSnake(newHead.x, newHead.y, heading, detachedBodyPoints.slice(1), "computer"));
+}
+
+function update(elapsedSeconds) {
+  for (const snake of snakes) {
+    steer(snake, elapsedSeconds);
+    moveSnake(snake, elapsedSeconds);
+  }
+  const playerSnake = snakes[0];
+  const hitIndex = findSelfHitIndex(playerSnake);
+  if (hitIndex !== -1) splitSnakeAt(playerSnake, hitIndex);
+  growthLabel.textContent = growthInput.value + " points";
+}
+
+function drawSnake(snake, color) {
+  context.strokeStyle = color;
+  context.lineWidth = SNAKE_THICKNESS_PIXELS;
+  context.lineCap = "round"; context.lineJoin = "round";
+  context.beginPath();
+  let previous = { x: snake.headX, y: snake.headY };
+  context.moveTo(previous.x, previous.y);
+  for (const point of snake.bodyPoints) {
+    // A long jump between neighbours means the body wrapped around a screen edge: lift the pen.
+    if (Math.abs(point.x - previous.x) > viewWidth / 2 || Math.abs(point.y - previous.y) > viewHeight / 2) context.moveTo(point.x, point.y);
+    else context.lineTo(point.x, point.y);
+    previous = point;
+  }
+  context.stroke();
+}
+
+function draw() {
+  const ratio = window.devicePixelRatio || 1;
+  context.setTransform(ratio, 0, 0, ratio, 0, 0);
+  context.fillStyle = "#ffffff";
+  context.fillRect(0, 0, viewWidth, viewHeight);
+  snakes.forEach((snake, index) => drawSnake(snake, index === 0 ? "#000000" : "#8a8a8a"));
+}
+
+let previousFrameTime = performance.now();
+function frame(now) {
+  const elapsedSeconds = Math.min(0.05, (now - previousFrameTime) / 1000);
+  previousFrameTime = now;
+  update(elapsedSeconds);
+  draw();
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

@@ -1,0 +1,287 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Translation drift prototype</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #ffffff; font: 12px system-ui, sans-serif; }
+  canvas { display: block; width: 100%; height: 100%; }
+  /* Prototype-only controls, not part of the experience. */
+  #prototype-controls {
+    position: fixed; right: 8px; bottom: 8px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+    background: #f1f1f1; border: 1px solid #c8c8c8; padding: 6px 8px; color: #333; max-width: 60%;
+  }
+  #click-to-start { position: fixed; left: 8px; top: 8px; color: #888; }
+</style>
+</head>
+<body>
+<canvas id="canvas" tabindex="0"></canvas>
+<div id="click-to-start">click here, type a word (try light, spring, bank or fair), press Enter</div>
+<div id="prototype-controls">
+  <span>Fake sample translations, not real data.</span>
+  <label>tree depth <input id="depth-input" type="range" min="1" max="5" step="1" value="4"></label>
+  <span id="depth-label"></span>
+  <label>seconds per node <input id="node-interval-input" type="range" min="0.03" max="0.5" step="0.01" value="0.12"></label>
+</div>
+<script>
+// PROTOTYPE-ONLY FAKE DATA. A small hand-written table standing in for a translation source.
+// Words missing from it get made-up "translations" (changed letters), marked with a "?".
+const SAMPLE_TRANSLATIONS = {
+  light: [["fi", "valo"], ["fi", "kevyt"], ["de", "Licht"], ["de", "leicht"]],
+  valo: [["en", "light"], ["en", "lamp"]],
+  kevyt: [["en", "light"], ["en", "slight"], ["sv", "lätt"]],
+  licht: [["en", "light"], ["fr", "lumière"]],
+  leicht: [["en", "easy"], ["en", "light"], ["en", "slight"]],
+  "lätt": [["en", "easy"], ["en", "light"]],
+  lamp: [["fi", "lamppu"], ["de", "Lampe"]],
+  easy: [["fi", "helppo"], ["de", "einfach"]],
+  einfach: [["en", "simple"], ["en", "single"], ["en", "easy"]],
+  simple: [["fi", "yksinkertainen"], ["fr", "simple"]],
+  single: [["fi", "yksittäinen"], ["fi", "sinkku"]],
+  helppo: [["en", "easy"], ["en", "effortless"]],
+  slight: [["fi", "vähäinen"], ["de", "gering"]],
+  "lumière": [["en", "light"], ["en", "insight"]],
+  spring: [["fi", "kevät"], ["fi", "jousi"], ["fi", "lähde"]],
+  "kevät": [["en", "spring"], ["de", "Frühling"]],
+  jousi: [["en", "spring"], ["en", "bow"]],
+  "lähde": [["en", "source"], ["en", "spring"], ["en", "well"]],
+  bow: [["fi", "keula"], ["fi", "jousi"], ["de", "Bogen"]],
+  source: [["fi", "lähde"], ["de", "Quelle"]],
+  keula: [["en", "bow"], ["en", "prow"]],
+  bogen: [["en", "arc"], ["en", "bow"], ["en", "sheet"]],
+  well: [["fi", "kaivo"], ["fi", "hyvin"], ["de", "Brunnen"]],
+  hyvin: [["en", "well"], ["en", "very"]],
+  bank: [["fi", "pankki"], ["fi", "penkka"], ["de", "Bank"]],
+  penkka: [["en", "bank"], ["en", "embankment"], ["en", "ridge"]],
+  pankki: [["en", "bank"]],
+  fair: [["fi", "reilu"], ["fi", "messut"], ["fi", "vaalea"], ["de", "fair"]],
+  reilu: [["en", "fair"], ["en", "generous"], ["en", "decent"]],
+  messut: [["en", "fair"], ["en", "trade show"], ["en", "exhibition"]],
+  vaalea: [["en", "fair"], ["en", "blond"], ["en", "pale"]],
+  pale: [["fi", "kalpea"], ["fi", "vaalea"], ["de", "blass"]],
+};
+
+function hashText(text) {
+  let hash = 2166136261;
+  for (const character of text) hash = Math.imul(hash ^ character.codePointAt(0), 16777619);
+  return hash >>> 0;
+}
+function madeUpTranslations(word) {
+  const hash = hashText(word);
+  const languages = ["fi", "de", "fr", "sv"];
+  const count = 1 + (hash % 2);
+  const results = [];
+  for (let index = 0; index < count; index++) {
+    const letters = [...word.toLowerCase()];
+    const position = (hash >>> (index * 5)) % Math.max(1, letters.length);
+    letters[position] = "aeiouyäö"[(hash >>> (index * 3 + 7)) % 8];
+    results.push([languages[(hash >>> index) % languages.length], letters.join("") + "?"]);
+  }
+  return results;
+}
+function translationsFor(word) {
+  return SAMPLE_TRANSLATIONS[word.toLowerCase().replace(/\?$/, "")] || madeUpTranslations(word.replace(/\?$/, ""));
+}
+
+// World layout: the typed word ends at world x = 0, y = 0; the tree fans out to the right.
+const ROOT_FONT_SIZE = 56;
+const FONT_SIZE_BY_DEPTH = [ROOT_FONT_SIZE, 30, 24, 20, 18, 16];
+const COLUMN_WIDTH = 230;
+const FIRST_COLUMN_GAP = 70;
+const LEAF_ROW_HEIGHT = 34;
+const VIEW_MARGIN_PIXELS = 40;
+// Where the typed word's right edge sits on screen before the tree appears (fractions of the view).
+const TYPED_WORD_RIGHT_EDGE_FRACTION = { x: 0.35, y: 0.5 };
+
+const canvas = document.getElementById("canvas");
+const context = canvas.getContext("2d");
+const depthInput = document.getElementById("depth-input");
+const nodeIntervalInput = document.getElementById("node-interval-input");
+
+let viewWidth = 0, viewHeight = 0;
+function resizeCanvas() {
+  const ratio = window.devicePixelRatio || 1;
+  viewWidth = canvas.clientWidth; viewHeight = canvas.clientHeight;
+  canvas.width = Math.round(viewWidth * ratio); canvas.height = Math.round(viewHeight * ratio);
+}
+window.addEventListener("resize", resizeCanvas);
+resizeCanvas();
+
+let typedWord = "";
+let treeNodesInRevealOrder = []; // filled when Enter is pressed
+let revealedNodeCount = 0;
+let secondsUntilNextReveal = 0;
+// Camera: screen = (world - cameraCenter) * cameraScale + view center.
+let cameraScale = 1;
+let cameraCenterX = 0, cameraCenterY = 0;
+resetCamera();
+
+function resetCamera() {
+  cameraScale = 1;
+  // Put world (0, 0), the typed word's right edge, at the chosen screen position.
+  cameraCenterX = (viewWidth / 2 - viewWidth * TYPED_WORD_RIGHT_EDGE_FRACTION.x) / cameraScale;
+  cameraCenterY = (viewHeight / 2 - viewHeight * TYPED_WORD_RIGHT_EDGE_FRACTION.y) / cameraScale;
+}
+
+function buildTree(rootWord, maximumDepth) {
+  const root = { word: rootWord, language: "", depth: 0, children: [] };
+  const queue = [root];
+  while (queue.length) {
+    const node = queue.shift();
+    if (node.depth >= maximumDepth) continue;
+    for (const [language, word] of translationsFor(node.word)) {
+      if (word.toLowerCase() === node.word.toLowerCase()) continue;
+      const child = { word, language, depth: node.depth + 1, children: [], parent: node };
+      node.children.push(child);
+      queue.push(child);
+    }
+  }
+  // Layout: each leaf gets its own row; a parent sits at the middle of its children's rows.
+  let nextLeafRow = 0;
+  function assignPositions(node) {
+    node.x = node.depth === 0 ? 0 : FIRST_COLUMN_GAP + (node.depth - 1) * COLUMN_WIDTH;
+    if (node.children.length === 0) { node.y = nextLeafRow++ * LEAF_ROW_HEIGHT; return; }
+    node.children.forEach(assignPositions);
+    node.y = (node.children[0].y + node.children[node.children.length - 1].y) / 2;
+  }
+  assignPositions(root);
+  // Shift so the root is at y = 0.
+  const rootY = root.y;
+  const revealOrder = [];
+  const breadthFirstQueue = [root];
+  while (breadthFirstQueue.length) {
+    const node = breadthFirstQueue.shift();
+    node.y -= rootY;
+    revealOrder.push(node);
+    breadthFirstQueue.push(...node.children);
+  }
+  return revealOrder;
+}
+
+canvas.addEventListener("pointerdown", () => { canvas.focus(); document.getElementById("click-to-start").hidden = true; });
+canvas.addEventListener("keydown", event => {
+  if (treeNodesInRevealOrder.length && event.key.length === 1) { // typing again starts over
+    treeNodesInRevealOrder = []; revealedNodeCount = 0; typedWord = ""; resetCamera();
+  }
+  if (event.key === "Enter" && typedWord.trim() && !treeNodesInRevealOrder.length) {
+    treeNodesInRevealOrder = buildTree(typedWord.trim(), Number(depthInput.value));
+    revealedNodeCount = 1; // the root is already visible as the typed word
+    secondsUntilNextReveal = Number(nodeIntervalInput.value);
+  } else if (event.key === "Backspace" && !treeNodesInRevealOrder.length) {
+    typedWord = typedWord.slice(0, -1);
+  } else if (event.key.length === 1) {
+    typedWord += event.key;
+  }
+  event.preventDefault();
+});
+
+function worldToScreen(x, y) {
+  return [(x - cameraCenterX) * cameraScale + viewWidth / 2, (y - cameraCenterY) * cameraScale + viewHeight / 2];
+}
+
+function measureNodeWidth(node) {
+  context.font = FONT_SIZE_BY_DEPTH[node.depth] + "px system-ui, sans-serif";
+  return context.measureText(node.word).width;
+}
+
+function updateCamera(elapsedSeconds) {
+  if (!treeNodesInRevealOrder.length) return;
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+  for (const node of treeNodesInRevealOrder.slice(0, revealedNodeCount)) {
+    const width = measureNodeWidth(node);
+    const left = node.depth === 0 ? node.x - width : node.x;
+    const halfHeight = FONT_SIZE_BY_DEPTH[node.depth] * 0.7;
+    minX = Math.min(minX, left); maxX = Math.max(maxX, left + width);
+    minY = Math.min(minY, node.y - halfHeight); maxY = Math.max(maxY, node.y + halfHeight);
+  }
+  const fittingScale = Math.min(
+    (viewWidth - 2 * VIEW_MARGIN_PIXELS) / (maxX - minX),
+    (viewHeight - 2 * VIEW_MARGIN_PIXELS) / (maxY - minY),
+  );
+  // Zoom out only: the scale never grows back while a tree is shown.
+  const targetScale = Math.min(cameraScale, fittingScale);
+  const targetCenterX = (minX + maxX) / 2, targetCenterY = (minY + maxY) / 2;
+  const smoothing = 1 - Math.exp(-elapsedSeconds * 4);
+  cameraScale += (targetScale - cameraScale) * smoothing;
+  // Pan only as much as needed to keep the tree in view.
+  const halfVisibleWidth = (viewWidth / 2 - VIEW_MARGIN_PIXELS) / cameraScale;
+  const halfVisibleHeight = (viewHeight / 2 - VIEW_MARGIN_PIXELS) / cameraScale;
+  let wantedCenterX = cameraCenterX, wantedCenterY = cameraCenterY;
+  if (maxX - minX > 2 * halfVisibleWidth) wantedCenterX = targetCenterX;
+  else wantedCenterX = Math.min(Math.max(cameraCenterX, maxX - halfVisibleWidth), minX + halfVisibleWidth);
+  if (maxY - minY > 2 * halfVisibleHeight) wantedCenterY = targetCenterY;
+  else wantedCenterY = Math.min(Math.max(cameraCenterY, maxY - halfVisibleHeight), minY + halfVisibleHeight);
+  cameraCenterX += (wantedCenterX - cameraCenterX) * smoothing;
+  cameraCenterY += (wantedCenterY - cameraCenterY) * smoothing;
+}
+
+function update(elapsedSeconds) {
+  document.getElementById("depth-label").textContent = depthInput.value;
+  if (treeNodesInRevealOrder.length && revealedNodeCount < treeNodesInRevealOrder.length) {
+    secondsUntilNextReveal -= elapsedSeconds;
+    while (secondsUntilNextReveal <= 0 && revealedNodeCount < treeNodesInRevealOrder.length) {
+      revealedNodeCount++;
+      secondsUntilNextReveal += Number(nodeIntervalInput.value);
+    }
+  }
+  updateCamera(elapsedSeconds);
+}
+
+function draw() {
+  const ratio = window.devicePixelRatio || 1;
+  context.setTransform(ratio, 0, 0, ratio, 0, 0);
+  context.fillStyle = "#ffffff";
+  context.fillRect(0, 0, viewWidth, viewHeight);
+  context.textBaseline = "middle";
+
+  if (!treeNodesInRevealOrder.length) {
+    const [screenX, screenY] = worldToScreen(0, 0);
+    context.fillStyle = "#000000";
+    context.textAlign = "right";
+    context.font = ROOT_FONT_SIZE * cameraScale + "px system-ui, sans-serif";
+    context.fillText(typedWord, screenX, screenY);
+    return;
+  }
+
+  const visibleNodes = treeNodesInRevealOrder.slice(0, revealedNodeCount);
+  context.strokeStyle = "#b5b5b5";
+  context.lineWidth = 1;
+  for (const node of visibleNodes) {
+    if (!node.parent) continue;
+    const parentRight = node.parent.depth === 0 ? node.parent.x : node.parent.x + measureNodeWidth(node.parent);
+    const [startX, startY] = worldToScreen(parentRight + 8, node.parent.y);
+    const [endX, endY] = worldToScreen(node.x - 8, node.y);
+    context.beginPath();
+    context.moveTo(startX, startY);
+    context.bezierCurveTo((startX + endX) / 2, startY, (startX + endX) / 2, endY, endX, endY);
+    context.stroke();
+  }
+  for (const node of visibleNodes) {
+    const [screenX, screenY] = worldToScreen(node.x, node.y);
+    const fontSize = FONT_SIZE_BY_DEPTH[node.depth] * cameraScale;
+    context.font = fontSize + "px system-ui, sans-serif";
+    context.textAlign = node.depth === 0 ? "right" : "left";
+    context.fillStyle = "#000000";
+    context.fillText(node.word, screenX, screenY);
+    if (node.language) {
+      const wordWidth = context.measureText(node.word).width;
+      context.font = fontSize * 0.55 + "px system-ui, sans-serif";
+      context.fillStyle = "#999999";
+      context.fillText(node.language, screenX + wordWidth + 4 * cameraScale, screenY);
+    }
+  }
+}
+
+let previousFrameTime = performance.now();
+function frame(now) {
+  const elapsedSeconds = Math.min(0.05, (now - previousFrameTime) / 1000);
+  previousFrameTime = now;
+  update(elapsedSeconds);
+  draw();
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

@@ -24,3 +24,18 @@ The site is static and hosted on GitHub Pages, so it has no server of its own. A
 ### Licence
 
 Wiktionary content, and therefore Kaikki's data, is available under CC BY-SA and GFDL. Using it would require crediting the source on the site, and possibly sharing derived data under the same licence. The exact requirements have not been checked yet.
+
+## Prototype (2026-11-28)
+
+File: `src/prototype.html`, a single self-contained page using a 2D canvas and no libraries. The rendering approach for the final version is the human's decision; the prototype's choice does not settle it.
+
+The prototype uses a small hand-written table of fake sample translations, not real data, so the tree can be tried without choosing a translation source. Words missing from the table get made-up "translations" with changed letters, marked with "?".
+
+Assumptions the prototype makes, because the description does not say:
+- The typed word's right edge sits at 35% of the view's width, vertically centered.
+- The tree fans out to the right of the word. Each translation is a child of the word it was translated from; the root is the typed word. Translations back to the parent's own word are skipped.
+- Nodes appear one at a time, breadth first. Each node shows its language code after the word.
+- The view zooms out (never back in) and pans just enough to keep every revealed node in view.
+- Typing a new character after a tree is shown clears it and starts a new word.
+
+Prototype-only controls: tree depth and seconds between revealed nodes.

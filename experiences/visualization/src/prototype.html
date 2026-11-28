@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Visualization prototype</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #ffffff; font: 12px system-ui, sans-serif; }
+  canvas { display: block; width: 100%; height: 100%; cursor: crosshair; }
+  /* Prototype-only controls, not part of the experience. */
+  #prototype-controls {
+    position: fixed; right: 8px; bottom: 8px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+    background: #f1f1f1; border: 1px solid #c8c8c8; padding: 6px 8px; color: #333; max-width: 70%;
+  }
+</style>
+</head>
+<body>
+<canvas id="canvas"></canvas>
+<div id="prototype-controls">
+  <label>dots added per second <input id="dots-per-second-input" type="range" min="0" max="30" step="1" value="4"></label>
+  <label>max density <input id="max-density-input" type="range" min="0.01" max="0.5" step="0.01" value="0.15"></label>
+  <label><input id="smooth-zoom-input" type="checkbox" checked> smooth zoom</label>
+  <span id="readout"></span>
+  <button id="reset-button" type="button">reset</button>
+</div>
+<script>
+// Density = the fraction of the screen covered by dots (sum of dot areas on screen divided by
+// the screen area, overlaps counted twice). Zooming out shrinks every dot on screen, which lowers it.
+// A count of dots per screen area would not work: when every dot stays in view, zooming out
+// keeps the count on screen the same. This is the prototype's reading of "density" (see technical.md).
+const DOT_RADIUS_WHEN_ADDED_PIXELS = 8;
+
+const canvas = document.getElementById("canvas");
+const context = canvas.getContext("2d");
+const dotsPerSecondInput = document.getElementById("dots-per-second-input");
+const maxDensityInput = document.getElementById("max-density-input");
+const smoothZoomInput = document.getElementById("smooth-zoom-input");
+const readout = document.getElementById("readout");
+
+let viewWidth = 0, viewHeight = 0;
+function resizeCanvas() {
+  const ratio = window.devicePixelRatio || 1;
+  viewWidth = canvas.clientWidth; viewHeight = canvas.clientHeight;
+  canvas.width = Math.round(viewWidth * ratio); canvas.height = Math.round(viewHeight * ratio);
+}
+window.addEventListener("resize", resizeCanvas);
+resizeCanvas();
+
+// Camera centered on world (0, 0); zoom = screen pixels per world unit.
+let dots = []; // { x, y, radiusInWorldUnits }
+let zoom = 1;
+let secondsUntilNextDot = 0;
+document.getElementById("reset-button").addEventListener("click", () => { dots = []; zoom = 1; });
+
+function addDot(worldX, worldY) {
+  // Same on-screen size at the moment of adding, whatever the zoom is.
+  dots.push({ x: worldX, y: worldY, radiusInWorldUnits: DOT_RADIUS_WHEN_ADDED_PIXELS / zoom });
+}
+function addDotAtRandomVisiblePosition() {
+  const halfVisibleWidth = viewWidth / 2 / zoom, halfVisibleHeight = viewHeight / 2 / zoom;
+  addDot((Math.random() * 2 - 1) * halfVisibleWidth, (Math.random() * 2 - 1) * halfVisibleHeight);
+}
+canvas.addEventListener("pointerdown", event => {
+  addDot((event.offsetX - viewWidth / 2) / zoom, (event.offsetY - viewHeight / 2) / zoom);
+});
+
+function screenDensityAtZoom(zoomLevel) {
+  let coveredArea = 0;
+  for (const dot of dots) coveredArea += Math.PI * (dot.radiusInWorldUnits * zoomLevel) ** 2;
+  return coveredArea / (viewWidth * viewHeight);
+}
+
+function update(elapsedSeconds) {
+  const dotsPerSecond = Number(dotsPerSecondInput.value);
+  if (dotsPerSecond > 0) {
+    secondsUntilNextDot -= elapsedSeconds;
+    while (secondsUntilNextDot <= 0) { addDotAtRandomVisiblePosition(); secondsUntilNextDot += 1 / dotsPerSecond; }
+  }
+  // Covered area grows with zoom squared, so this zoom puts the density exactly at the maximum.
+  const maximumDensity = Number(maxDensityInput.value);
+  const density = screenDensityAtZoom(zoom);
+  if (density > maximumDensity) {
+    const zoomAtMaximumDensity = zoom * Math.sqrt(maximumDensity / density);
+    zoom = smoothZoomInput.checked
+      ? zoom + (zoomAtMaximumDensity - zoom) * (1 - Math.exp(-elapsedSeconds * 6))
+      : zoomAtMaximumDensity;
+  }
+  readout.textContent = `dots ${dots.length} · density ${screenDensityAtZoom(zoom).toFixed(3)} · zoom ${zoom.toFixed(3)}`;
+}
+
+function draw() {
+  const ratio = window.devicePixelRatio || 1;
+  context.setTransform(ratio, 0, 0, ratio, 0, 0);
+  context.fillStyle = "#ffffff";
+  context.fillRect(0, 0, viewWidth, viewHeight);
+  context.fillStyle = "#000000";
+  for (const dot of dots) {
+    const screenRadius = dot.radiusInWorldUnits * zoom;
+    if (screenRadius < 0.15) continue;
+    context.beginPath();
+    context.arc(viewWidth / 2 + dot.x * zoom, viewHeight / 2 + dot.y * zoom, Math.max(screenRadius, 0.5), 0, Math.PI * 2);
+    context.fill();
+  }
+}
+
+let previousFrameTime = performance.now();
+function frame(now) {
+  const elapsedSeconds = Math.min(0.05, (now - previousFrameTime) / 1000);
+  previousFrameTime = now;
+  update(elapsedSeconds);
+  draw();
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
