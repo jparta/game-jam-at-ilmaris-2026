@@ -2,7 +2,7 @@
 
 ## Research: Wiktionary as the source of translations (2026-11-28)
 
-Nothing here has been decided yet. Picking a source is a decision that needs the human's OK.
+The human chose live requests to Wiktionary (option 1) as the starting point, as the fast way to get the experience working. Option 2 stays as a possible later replacement.
 
 The site is static and hosted on GitHub Pages, so it has no server of its own. Any translation source has to work either from the visitor's browser directly or be prepared ahead of time and shipped as files with the site.
 
@@ -10,8 +10,8 @@ The site is static and hosted on GitHub Pages, so it has no server of its own. A
 
 - Wiktionary runs the standard MediaWiki API at https://en.wiktionary.org/w/api.php.
 - Requests from other websites are allowed without logging in when the request includes the parameter `origin=*`. The response must be requested as JSON with `format=json`.
-- There is no endpoint that returns translations directly. The translations would have to be extracted from each word page's raw wiki markup, where they sit in "Translations" sections as templates such as `{{t|fi|sana}}` and `{{t+|de|Wort}}`.
-- Not confirmed: the exact markup format in practice, rate limits, and the API's etiquette rules (for example whether a descriptive User-Agent is expected).
+- There is no endpoint that returns translations directly. The translations are extracted from each word page's raw wiki markup, where they sit in "Translations" sections as templates such as `{{t|fi|sana}}`, `{{t+|de|Wort}}`, `{{tt|...}}` and `{{tt+|...}}` (checked on the page "light").
+- Not confirmed: rate limits, and the API's etiquette rules (for example whether a descriptive User-Agent is expected; browsers cannot set the User-Agent header).
 
 ### Option 2: Kaikki.org pre-extracted data
 
@@ -23,19 +23,31 @@ The site is static and hosted on GitHub Pages, so it has no server of its own. A
 
 ### Licence
 
-Wiktionary content, and therefore Kaikki's data, is available under CC BY-SA and GFDL. Using it would require crediting the source on the site, and possibly sharing derived data under the same licence. The exact requirements have not been checked yet.
+Wiktionary content, and therefore Kaikki's data, is available under CC BY-SA and GFDL. CC BY-SA asks for credit to the source, a link to it, the licence's name with a link, and a note if the material was changed. Share-alike applies to material we adapt and publish ourselves, such as a dataset derived from Wiktionary; showing the live data with credit does not create such a dataset. This is a practical reading, not legal advice.
 
-## Prototype (2026-11-28)
+## Prototype (updated 2026-11-28)
 
 File: `src/prototype.html`, a single self-contained page using a 2D canvas and no libraries. The rendering approach for the final version is the human's decision; the prototype's choice does not settle it.
 
-The prototype uses a small hand-written table of fake sample translations, not real data, so the tree can be tried without choosing a translation source. Words missing from the table get made-up "translations" with changed letters, marked with "?".
+### Data: live requests to Wiktionary
 
-Assumptions the prototype makes, because the description does not say:
-- The typed word's right edge sits at 35% of the view's width, vertically centered.
-- The tree fans out to the right of the word. Each translation is a child of the word it was translated from; the root is the typed word. Translations back to the parent's own word are skipped.
-- Nodes appear one at a time, breadth first. Each node shows its language code after the word.
-- The view zooms out (never back in) and pans just enough to keep every revealed node in view.
+All data comes from the English Wiktionary, requested live from the browser through the MediaWiki API (`action=parse`, `prop=wikitext`, `origin=*`). Responses are cached in memory for the page's lifetime, and at most 3 requests run at once.
+
+- An English word's children are its translations. They come from the "Translations" tables in the English section of its page. Long entries keep some tables on a "word/translations" subpage; those are read first, to keep the entry's own order. For each chosen language, the first translation from each of the first two sense tables is used, so at most two per language. Unchecked tables (`checktrans-top`) are skipped.
+- A word in another language has English words as children. They come from the links in the definition lines (`# ...`) of that language's section on the English Wiktionary page, at most three. An inflected form without definitions of its own (`inflection of|fi|valo|...`) uses its base word's definitions.
+- A child that repeats a word already on its branch (same word and language) is skipped, so a branch never cycles.
+- The typed word is assumed to be English.
+
+### Behaviour
+
+- The typed word's right edge sits at 35% of the view's width, vertically centered. The tree fans out to the right.
+- Nodes appear one at a time, breadth first, as their data arrives. When new nodes appear the layout reflows, and nodes move smoothly to their new places.
+- Vertical scroll changes the depth, from 1 to 8; scrolling up adds a level. Requests for deeper levels start when the depth grows.
+- The view zooms and pans to fit every visible node, but never zooms in past 100%.
 - Typing a new character after a tree is shown clears it and starts a new word.
 
-Prototype-only controls: tree depth and seconds between revealed nodes.
+### Credit
+
+A small footer in the bottom-left corner, on a translucent white background: "Translations: Wiktionary contributors, CC BY-SA 4.0", linking to Wiktionary and to the licence.
+
+Prototype-only controls: the languages to translate into (default `fi de fr`), seconds between revealed nodes, and a readout.

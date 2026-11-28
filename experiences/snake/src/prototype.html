@@ -17,27 +17,46 @@
 </head>
 <body>
 <canvas id="canvas" tabindex="0"></canvas>
-<div id="click-to-start">click here, then steer with the left and right arrow keys</div>
+<div id="click-to-start">click here, then steer with the arrow keys</div>
 <div id="prototype-controls">
-  <label>growth per second <input id="growth-input" type="range" min="0" max="40" step="1" value="8"></label>
-  <span id="growth-label"></span>
-  <button id="reset-button" type="button">reset</button>
+  <label>steering <select id="steering-select">
+    <option value="relativeHold">relative, hold left/right to turn</option>
+    <option value="relativeTap">relative, each tap turns 45°</option>
+    <option value="absoluteSmooth">absolute, 8 directions, smooth turn</option>
+    <option value="absoluteInstant">absolute, 4 directions, instant turn</option>
+  </select></label>
+  <label>look <select id="style-select">
+    <option value="taperedTube">tapered tube</option>
+    <option value="beads">beads</option>
+    <option value="hollowOutline">hollow outline</option>
+    <option value="blocks">blocks</option>
+    <option value="zigzag">zigzag</option>
+  </select></label>
+  <span id="readout"></span>
 </div>
 <script>
 // All sizes are in CSS pixels; the canvas is scaled for the device pixel ratio when drawing.
 const SNAKE_SPEED_PIXELS_PER_SECOND = 150;
-const TURN_RATE_RADIANS_PER_SECOND = 3.2;
 const BODY_POINT_SPACING_PIXELS = 4;
-const SNAKE_THICKNESS_PIXELS = 10;
-const INITIAL_BODY_POINT_COUNT = 140;
-// Body points this close to the head (measured along the body) can never count as a self-hit.
+const SNAKE_THICKNESS_PIXELS = 12;
+const INITIAL_BODY_POINT_COUNT = 80;
+const MINIMUM_LIVING_BODY_POINT_COUNT = 15;       // shorter than this after a split or shrinking: the snake dies
+const SHRINK_BODY_POINTS_PER_SECOND = 3;          // snakes shrink when they don't eat
+const BODY_POINTS_GAINED_PER_FOOD = 30;
+const FOOD_ON_SCREEN = 8;
+const FOOD_RADIUS_PIXELS = 5;
+const HIT_DISTANCE_PIXELS = SNAKE_THICKNESS_PIXELS * 0.8;
+// Body points this close to the head (along the body) can never count as hitting oneself.
 const BODY_POINTS_IGNORED_NEAR_HEAD = Math.ceil((SNAKE_THICKNESS_PIXELS * 2) / BODY_POINT_SPACING_PIXELS);
-const SELF_HIT_DISTANCE_PIXELS = SNAKE_THICKNESS_PIXELS * 0.8;
+const SECONDS_TO_FADE_OUT_DEAD_SNAKE = 0.6;
+const SECONDS_BEFORE_PLAYER_RESPAWN = 1.5;
+const PLAYER_COLOR = "#000000", COMPUTER_COLOR = "#9a9a9a";
 
 const canvas = document.getElementById("canvas");
 const context = canvas.getContext("2d");
-const growthInput = document.getElementById("growth-input");
-const growthLabel = document.getElementById("growth-label");
+const steeringSelect = document.getElementById("steering-select");
+const styleSelect = document.getElementById("style-select");
+const readout = document.getElementById("readout");
 
 let viewWidth = 0, viewHeight = 0;
 function resizeCanvas() {
@@ -48,52 +67,100 @@ function resizeCanvas() {
 window.addEventListener("resize", resizeCanvas);
 resizeCanvas();
 
+const wrapCoordinate = (value, size) => ((value % size) + size) % size;
+const wrappedDelta = (delta, size) => delta - size * Math.round(delta / size); // shortest way across a wrapped edge
+const angleDifference = (from, to) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
+function turnToward(snake, targetHeading, turnRate, elapsedSeconds) {
+  const difference = angleDifference(snake.headingRadians, targetHeading);
+  const maximumTurn = turnRate * elapsedSeconds;
+  snake.headingRadians += Math.max(-maximumTurn, Math.min(maximumTurn, difference));
+}
+
+// ---------- input ----------
 const pressedArrowKeys = new Set();
+let playerTargetHeading = 0; // used by the tap and absolute steering modes
+const ARROW_DIRECTIONS = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 canvas.addEventListener("keydown", event => {
-  if (event.key === "ArrowLeft" || event.key === "ArrowRight") { pressedArrowKeys.add(event.key); event.preventDefault(); }
+  if (!ARROW_DIRECTIONS[event.key]) return;
+  event.preventDefault();
+  pressedArrowKeys.add(event.key);
+  const player = playerSnake();
+  if (!player || event.repeat) return;
+  if (steeringSelect.value === "relativeTap" && (event.key === "ArrowLeft" || event.key === "ArrowRight")) {
+    playerTargetHeading += (event.key === "ArrowLeft" ? -1 : 1) * Math.PI / 4;
+  }
+  if (steeringSelect.value === "absoluteInstant") {
+    const [dx, dy] = ARROW_DIRECTIONS[event.key];
+    const heading = Math.atan2(dy, dx);
+    // Turning straight back would run the head into the neck, so that key is ignored.
+    if (Math.abs(angleDifference(player.headingRadians, heading)) < Math.PI * 0.9) player.headingRadians = heading;
+  }
 });
 canvas.addEventListener("keyup", event => pressedArrowKeys.delete(event.key));
 canvas.addEventListener("pointerdown", () => { canvas.focus(); document.getElementById("click-to-start").hidden = true; });
+steeringSelect.addEventListener("change", () => { const player = playerSnake(); if (player) playerTargetHeading = player.headingRadians; canvas.focus(); });
+styleSelect.addEventListener("change", () => canvas.focus());
 
+// ---------- world ----------
 // A snake is a head position plus body points behind it, ordered from the head to the tail.
 function createSnake(headX, headY, headingRadians, bodyPoints, controlledBy) {
   return {
     headX, headY, headingRadians, bodyPoints, controlledBy,
     targetBodyPointCount: bodyPoints.length,
     distanceSinceLastBodyPoint: 0,
-    wanderTurnDirection: 0, secondsUntilWanderChange: 0,
+    wanderOffsetRadians: 0, secondsUntilWanderChange: 0,
+    deadForSeconds: null, // null while alive
+    // Right after a split, the two halves touch at the cut. They ignore each other for a moment.
+    splitPartner: null, splitGraceSeconds: 0,
   };
 }
-
 let snakes = [];
-function resetGame() {
+let foods = [];
+let secondsUntilPlayerRespawn = null;
+const playerSnake = () => snakes.find(snake => snake.controlledBy === "player" && snake.deadForSeconds === null);
+
+function spawnPlayer() {
   const startX = viewWidth / 2, startY = viewHeight / 2;
   const bodyPoints = [];
-  for (let index = 0; index < INITIAL_BODY_POINT_COUNT; index++) {
-    bodyPoints.push({ x: startX - index * BODY_POINT_SPACING_PIXELS, y: startY });
-  }
-  snakes = [createSnake(startX, startY, 0, bodyPoints, "player")];
+  for (let index = 0; index < INITIAL_BODY_POINT_COUNT; index++) bodyPoints.push({ x: startX - index * BODY_POINT_SPACING_PIXELS, y: startY });
+  snakes.push(createSnake(startX, startY, 0, bodyPoints, "player"));
+  playerTargetHeading = 0;
 }
-document.getElementById("reset-button").addEventListener("click", resetGame);
-resetGame();
+function addFood() { foods.push({ x: Math.random() * viewWidth, y: Math.random() * viewHeight }); }
+spawnPlayer();
 
-function wrapCoordinate(value, size) { return ((value % size) + size) % size; }
+function killSnake(snake) { if (snake.deadForSeconds === null) snake.deadForSeconds = 0; }
 
 function steer(snake, elapsedSeconds) {
-  let turnDirection = 0;
   if (snake.controlledBy === "player") {
-    if (pressedArrowKeys.has("ArrowLeft")) turnDirection -= 1;
-    if (pressedArrowKeys.has("ArrowRight")) turnDirection += 1;
-  } else {
-    // Computer player for the prototype: wanders by turning in a random direction for a random time.
-    snake.secondsUntilWanderChange -= elapsedSeconds;
-    if (snake.secondsUntilWanderChange <= 0) {
-      snake.wanderTurnDirection = [-1, -0.5, 0, 0, 0.5, 1][Math.floor(Math.random() * 6)];
-      snake.secondsUntilWanderChange = 0.4 + Math.random() * 1.2;
-    }
-    turnDirection = snake.wanderTurnDirection;
+    const mode = steeringSelect.value;
+    if (mode === "relativeHold") {
+      const turnDirection = (pressedArrowKeys.has("ArrowRight") ? 1 : 0) - (pressedArrowKeys.has("ArrowLeft") ? 1 : 0);
+      snake.headingRadians += turnDirection * 3.2 * elapsedSeconds;
+    } else if (mode === "relativeTap") {
+      turnToward(snake, playerTargetHeading, 9, elapsedSeconds);
+    } else if (mode === "absoluteSmooth") {
+      let dx = 0, dy = 0;
+      for (const key of pressedArrowKeys) { dx += ARROW_DIRECTIONS[key][0]; dy += ARROW_DIRECTIONS[key][1]; }
+      if (dx || dy) turnToward(snake, Math.atan2(dy, dx), 4, elapsedSeconds);
+    } // absoluteInstant turns in the keydown handler
+    return;
   }
-  snake.headingRadians += turnDirection * TURN_RATE_RADIANS_PER_SECOND * elapsedSeconds;
+  // Computer player: heads for the nearest food, with a slowly changing random offset.
+  snake.secondsUntilWanderChange -= elapsedSeconds;
+  if (snake.secondsUntilWanderChange <= 0) {
+    snake.wanderOffsetRadians = (Math.random() - 0.5) * 1.6;
+    snake.secondsUntilWanderChange = 0.5 + Math.random() * 1.5;
+  }
+  let nearestFood = null, nearestDistance = Infinity;
+  for (const food of foods) {
+    const distance = Math.hypot(wrappedDelta(food.x - snake.headX, viewWidth), wrappedDelta(food.y - snake.headY, viewHeight));
+    if (distance < nearestDistance) { nearestDistance = distance; nearestFood = food; }
+  }
+  const targetHeading = nearestFood
+    ? Math.atan2(wrappedDelta(nearestFood.y - snake.headY, viewHeight), wrappedDelta(nearestFood.x - snake.headX, viewWidth))
+    : snake.headingRadians;
+  turnToward(snake, targetHeading + snake.wanderOffsetRadians, 2.5, elapsedSeconds);
 }
 
 function moveSnake(snake, elapsedSeconds) {
@@ -105,63 +172,167 @@ function moveSnake(snake, elapsedSeconds) {
     snake.distanceSinceLastBodyPoint -= BODY_POINT_SPACING_PIXELS;
     snake.bodyPoints.unshift({ x: snake.headX, y: snake.headY });
   }
-  snake.targetBodyPointCount += Number(growthInput.value) * elapsedSeconds;
-  while (snake.bodyPoints.length > Math.floor(snake.targetBodyPointCount)) snake.bodyPoints.pop();
+  snake.targetBodyPointCount -= SHRINK_BODY_POINTS_PER_SECOND * elapsedSeconds;
+  while (snake.bodyPoints.length > Math.max(0, Math.floor(snake.targetBodyPointCount))) snake.bodyPoints.pop();
+  if (snake.targetBodyPointCount < MINIMUM_LIVING_BODY_POINT_COUNT) killSnake(snake);
 }
 
-// Returns the index of the body point the head hit, or -1.
+function eatFood(snake) {
+  foods = foods.filter(food => {
+    const eaten = Math.hypot(food.x - snake.headX, food.y - snake.headY) < SNAKE_THICKNESS_PIXELS / 2 + FOOD_RADIUS_PIXELS;
+    if (eaten) snake.targetBodyPointCount += BODY_POINTS_GAINED_PER_FOOD;
+    return !eaten;
+  });
+}
+
+const headTouches = (snake, point) => Math.hypot(point.x - snake.headX, point.y - snake.headY) < HIT_DISTANCE_PIXELS;
 function findSelfHitIndex(snake) {
   for (let index = BODY_POINTS_IGNORED_NEAR_HEAD; index < snake.bodyPoints.length; index++) {
-    const point = snake.bodyPoints[index];
-    if (Math.hypot(point.x - snake.headX, point.y - snake.headY) < SELF_HIT_DISTANCE_PIXELS) return index;
+    if (headTouches(snake, snake.bodyPoints[index])) return index;
   }
   return -1;
 }
+function hitsAnotherSnake(snake) {
+  for (const other of snakes) {
+    if (other === snake || other.deadForSeconds !== null) continue;
+    const inSplitGrace = (other.splitPartner === snake && other.splitGraceSeconds > 0) || (snake.splitPartner === other && snake.splitGraceSeconds > 0);
+    if (inSplitGrace) continue;
+    if (headTouches(snake, { x: other.headX, y: other.headY })) return true;
+    for (const point of other.bodyPoints) if (headTouches(snake, point)) return true;
+  }
+  return false;
+}
 
-// The body behind the hit point becomes a new snake, with its head at the hit point,
-// moving the way the body was moving there, controlled by the computer.
+// The body behind the hit point becomes a new computer snake, with its head at the hit point,
+// moving the way the body was moving there. The head part keeps its controller.
+// Either part shorter than the minimum dies.
 function splitSnakeAt(snake, hitIndex) {
   const detachedBodyPoints = snake.bodyPoints.splice(hitIndex);
   snake.targetBodyPointCount = snake.bodyPoints.length;
+  if (snake.bodyPoints.length < MINIMUM_LIVING_BODY_POINT_COUNT) killSnake(snake);
   if (detachedBodyPoints.length < 2) return;
   const newHead = detachedBodyPoints[0], pointBehindNewHead = detachedBodyPoints[1];
   const heading = Math.atan2(newHead.y - pointBehindNewHead.y, newHead.x - pointBehindNewHead.x);
-  snakes.push(createSnake(newHead.x, newHead.y, heading, detachedBodyPoints.slice(1), "computer"));
+  const newSnake = createSnake(newHead.x, newHead.y, heading, detachedBodyPoints.slice(1), "computer");
+  newSnake.splitPartner = snake; newSnake.splitGraceSeconds = 0.8;
+  snakes.push(newSnake);
+  if (newSnake.bodyPoints.length < MINIMUM_LIVING_BODY_POINT_COUNT) killSnake(newSnake);
 }
 
 function update(elapsedSeconds) {
-  for (const snake of snakes) {
-    steer(snake, elapsedSeconds);
-    moveSnake(snake, elapsedSeconds);
+  while (foods.length < FOOD_ON_SCREEN) addFood();
+  const livingSnakes = snakes.filter(snake => snake.deadForSeconds === null);
+  for (const snake of livingSnakes) {
+    steer(snake, elapsedSeconds); moveSnake(snake, elapsedSeconds); eatFood(snake);
+    snake.splitGraceSeconds = Math.max(0, snake.splitGraceSeconds - elapsedSeconds);
   }
-  const playerSnake = snakes[0];
-  const hitIndex = findSelfHitIndex(playerSnake);
-  if (hitIndex !== -1) splitSnakeAt(playerSnake, hitIndex);
-  growthLabel.textContent = growthInput.value + " points";
+  // Hits are decided for every snake before any snake is removed, so two heads meeting both die.
+  const snakesHittingOthers = livingSnakes.filter(snake => snake.deadForSeconds === null && hitsAnotherSnake(snake));
+  snakesHittingOthers.forEach(killSnake);
+  for (const snake of livingSnakes) {
+    if (snake.deadForSeconds !== null) continue;
+    const hitIndex = findSelfHitIndex(snake);
+    if (hitIndex !== -1) splitSnakeAt(snake, hitIndex);
+  }
+  for (const snake of snakes) if (snake.deadForSeconds !== null) snake.deadForSeconds += elapsedSeconds;
+  snakes = snakes.filter(snake => snake.deadForSeconds === null || snake.deadForSeconds < SECONDS_TO_FADE_OUT_DEAD_SNAKE);
+
+  if (!playerSnake()) {
+    if (secondsUntilPlayerRespawn === null) secondsUntilPlayerRespawn = SECONDS_BEFORE_PLAYER_RESPAWN;
+    secondsUntilPlayerRespawn -= elapsedSeconds;
+    if (secondsUntilPlayerRespawn <= 0) { secondsUntilPlayerRespawn = null; spawnPlayer(); }
+  }
+  const player = playerSnake();
+  readout.textContent = `player length ${player ? player.bodyPoints.length : "dead"} · computer snakes ${snakes.filter(s => s.controlledBy === "computer" && s.deadForSeconds === null).length}`;
 }
 
-function drawSnake(snake, color) {
-  context.strokeStyle = color;
-  context.lineWidth = SNAKE_THICKNESS_PIXELS;
-  context.lineCap = "round"; context.lineJoin = "round";
-  context.beginPath();
-  let previous = { x: snake.headX, y: snake.headY };
-  context.moveTo(previous.x, previous.y);
-  for (const point of snake.bodyPoints) {
-    // A long jump between neighbours means the body wrapped around a screen edge: lift the pen.
-    if (Math.abs(point.x - previous.x) > viewWidth / 2 || Math.abs(point.y - previous.y) > viewHeight / 2) context.moveTo(point.x, point.y);
-    else context.lineTo(point.x, point.y);
-    previous = point;
-  }
-  context.stroke();
+// ---------- drawing ----------
+// Splits the body into runs that don't cross a wrapped edge, so no line is drawn across the screen.
+function bodyRuns(snake) {
+  const allPoints = [{ x: snake.headX, y: snake.headY }, ...snake.bodyPoints];
+  const runs = [[]];
+  allPoints.forEach((point, index) => {
+    const previous = allPoints[index - 1];
+    if (previous && (Math.abs(point.x - previous.x) > viewWidth / 2 || Math.abs(point.y - previous.y) > viewHeight / 2)) runs.push([]);
+    runs[runs.length - 1].push({ ...point, fractionAlongBody: index / Math.max(1, allPoints.length - 1) });
+  });
+  return runs;
 }
+
+const SNAKE_STYLES = {
+  // Thick at the head, thin at the tail.
+  taperedTube(snake, color) {
+    context.strokeStyle = color; context.lineCap = "round";
+    for (const run of bodyRuns(snake)) for (let index = 1; index < run.length; index++) {
+      context.lineWidth = SNAKE_THICKNESS_PIXELS * (1 - 0.8 * run[index].fractionAlongBody);
+      context.beginPath(); context.moveTo(run[index - 1].x, run[index - 1].y); context.lineTo(run[index].x, run[index].y); context.stroke();
+    }
+  },
+  // Separate round beads along the path, shrinking toward the tail.
+  beads(snake, color) {
+    context.fillStyle = color;
+    let index = 0;
+    for (const run of bodyRuns(snake)) for (const point of run) {
+      if (index++ % 3 !== 0) continue;
+      context.beginPath();
+      context.arc(point.x, point.y, (SNAKE_THICKNESS_PIXELS / 2) * (1 - 0.6 * point.fractionAlongBody), 0, Math.PI * 2);
+      context.fill();
+    }
+  },
+  // A hollow tube: only the outline of the body is drawn.
+  hollowOutline(snake, color) {
+    context.lineCap = "round"; context.lineJoin = "round";
+    for (const [width, strokeColor] of [[SNAKE_THICKNESS_PIXELS, color], [SNAKE_THICKNESS_PIXELS - 5, "#ffffff"]]) {
+      context.strokeStyle = strokeColor; context.lineWidth = width;
+      for (const run of bodyRuns(snake)) {
+        context.beginPath(); run.forEach((point, i) => (i ? context.lineTo(point.x, point.y) : context.moveTo(point.x, point.y))); context.stroke();
+      }
+    }
+  },
+  // A thin line zigzagging across the path, narrowing toward the tail.
+  zigzag(snake, color) {
+    context.strokeStyle = color; context.lineWidth = 2; context.lineJoin = "miter";
+    let index = 0;
+    for (const run of bodyRuns(snake)) {
+      context.beginPath();
+      for (let i = 1; i < run.length; i++) {
+        if (index++ % 3 !== 0) continue;
+        const angle = Math.atan2(run[i].y - run[i - 1].y, run[i].x - run[i - 1].x);
+        const side = (Math.floor(index / 3) % 2 ? 1 : -1) * (SNAKE_THICKNESS_PIXELS / 2) * (1 - 0.7 * run[i].fractionAlongBody);
+        const x = run[i].x - Math.sin(angle) * side, y = run[i].y + Math.cos(angle) * side;
+        i === 1 ? context.moveTo(x, y) : context.lineTo(x, y);
+      }
+      context.stroke();
+    }
+  },
+  // Square blocks turned along the path, with gaps between them.
+  blocks(snake, color) {
+    context.fillStyle = color;
+    let index = 0;
+    for (const run of bodyRuns(snake)) for (let i = 1; i < run.length; i++) {
+      if (index++ % 4 !== 0) continue;
+      const angle = Math.atan2(run[i].y - run[i - 1].y, run[i].x - run[i - 1].x);
+      const size = SNAKE_THICKNESS_PIXELS * 1.1;
+      context.save(); context.translate(run[i].x, run[i].y); context.rotate(angle);
+      context.fillRect(-size / 2, -size / 2, size * 0.75, size); context.restore();
+    }
+  },
+};
 
 function draw() {
   const ratio = window.devicePixelRatio || 1;
   context.setTransform(ratio, 0, 0, ratio, 0, 0);
+  context.globalAlpha = 1;
   context.fillStyle = "#ffffff";
   context.fillRect(0, 0, viewWidth, viewHeight);
-  snakes.forEach((snake, index) => drawSnake(snake, index === 0 ? "#000000" : "#8a8a8a"));
+  context.fillStyle = "#000000";
+  for (const food of foods) { context.beginPath(); context.arc(food.x, food.y, FOOD_RADIUS_PIXELS, 0, Math.PI * 2); context.fill(); }
+  const drawStyle = SNAKE_STYLES[styleSelect.value];
+  for (const snake of snakes) {
+    context.globalAlpha = snake.deadForSeconds === null ? 1 : Math.max(0, 1 - snake.deadForSeconds / SECONDS_TO_FADE_OUT_DEAD_SNAKE);
+    drawStyle(snake, snake.controlledBy === "player" ? PLAYER_COLOR : COMPUTER_COLOR);
+  }
+  context.globalAlpha = 1;
 }
 
 let previousFrameTime = performance.now();
