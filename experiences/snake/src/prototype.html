@@ -9,47 +9,60 @@
   canvas { display: block; width: 100%; height: 100%; }
   /* Prototype-only readout, not part of the experience. */
   #prototype-controls {
-    position: fixed; right: 8px; bottom: 8px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
-    background: #f1f1f1; border: 1px solid #c8c8c8; padding: 6px 8px; color: #333;
+    position: fixed; right: 8px; bottom: 8px; max-width: 380px; max-height: calc(100% - 24px); overflow: auto;
+    background: rgba(241,241,241,0.92); border: 1px solid #c8c8c8; padding: 6px 8px; color: #333;
   }
+  #prototype-controls .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .setting { display: grid; grid-template-columns: 1fr 110px 44px; gap: 6px; align-items: center; margin-top: 3px; }
+  .setting input { width: 110px; }
 </style>
 </head>
 <body>
 <canvas id="canvas"></canvas>
-<div id="prototype-controls"><span id="readout"></span></div>
+<div id="prototype-controls">
+  <div class="row"><span id="readout"></span></div>
+  <details><summary>settings</summary>
+    <div id="settings-sliders"></div>
+    <div class="row" style="margin-top:6px"><button id="copy-settings-button" type="button">copy settings</button><button id="default-settings-button" type="button">defaults</button><span id="copy-status"></span></div>
+  </details>
+</div>
 <script>
 // All sizes are in CSS pixels; the canvas is scaled for the device pixel ratio when drawing.
-const SNAKE_SPEED_PIXELS_PER_SECOND = 150;
 const BODY_POINT_SPACING_PIXELS = 4;
 const SNAKE_THICKNESS_PIXELS = 12;
 const INITIAL_BODY_POINT_COUNT = 80;
-const MINIMUM_LIVING_BODY_POINT_COUNT = 15;       // shorter than this after a split or shrinking: the snake dies
-const SHRINK_BODY_POINTS_PER_SECOND = 3;          // snakes shrink when they don't eat
-const BODY_POINTS_GAINED_PER_FOOD = 30;
-const FOOD_ON_SCREEN = 8;
 const FOOD_RADIUS_PIXELS = 5;
 const HIT_DISTANCE_PIXELS = SNAKE_THICKNESS_PIXELS * 0.8;
 // Body points this close to the head (along the body) can never count as hitting oneself.
 const BODY_POINTS_IGNORED_NEAR_HEAD = Math.ceil((SNAKE_THICKNESS_PIXELS * 2) / BODY_POINT_SPACING_PIXELS);
 const SECONDS_TO_FADE_OUT_DEAD_SNAKE = 0.6;
+const CUTTING_PAUSE_SECONDS = 0.3; // long enough at normal speeds to cross another snake's width
 const SECONDS_BEFORE_PLAYER_RESPAWN = 1.5;
 const PLAYER_COLOR = "#000000", COMPUTER_COLOR = "#9a9a9a";
 
+// ---------- settings (prototype sliders) ----------
 // Player steering: holding left or right turns at the base rate. Tapping quickly turns tighter:
 // the turn rate grows with the number of taps in the last second, and a direction keeps turning
 // for a moment after its key is released, so a run of quick taps turns smoothly, not in jerks.
-const PLAYER_BASE_TURN_RATE_RADIANS_PER_SECOND = 3.2;
-const EXTRA_TURN_RATE_PER_TAP_PER_SECOND = 0.35;  // +35% turn rate for each tap in the last second
-const MAXIMUM_TURN_RATE_MULTIPLIER = 3;
-const TURNING_CONTINUES_AFTER_RELEASE_SECONDS = 0.18;
-const TURN_RATE_SMOOTHING_PER_SECOND = 10;
-
-// Computer steering: when a computer snake has turned the same way for a whole round
-// (2π radians), its turning radius shrinks by 10%, smoothly. This breaks the endless
-// circling around a food item that sits inside its turning circle.
-const COMPUTER_BASE_TURN_RATE_RADIANS_PER_SECOND = 2.5;
-const TURNING_RADIUS_FACTOR_PER_FULL_ROUND = 0.9;
-const TURNING_RADIUS_SMOOTHING_PER_SECOND = 3;
+// Computer steering: when a computer snake has turned the same way for a whole round (2 pi radians),
+// it steers randomly for a moment. This breaks the endless circling around a food item that sits
+// inside its turning circle.
+const SETTING_DEFINITIONS = {
+  snakeSpeedPixelsPerSecond: { label: "snake speed, pixels per second", min: 30, max: 400, step: 5, value: 150 },
+  playerBaseTurnRate: { label: "player turn rate, radians per second", min: 0.5, max: 8, step: 0.1, value: 3.2 },
+  extraTurnRatePerTap: { label: "extra turn rate per quick tap", min: 0, max: 1, step: 0.01, value: 0.35 },
+  maximumTurnRateMultiplier: { label: "most turn rate from tapping, ×", min: 1, max: 5, step: 0.1, value: 3 },
+  turningContinuesAfterReleaseSeconds: { label: "turning continues after release, s", min: 0, max: 0.5, step: 0.01, value: 0.18 },
+  turnRateSmoothingPerSecond: { label: "turn rate smoothing, per second", min: 1, max: 30, step: 1, value: 10 },
+  foodOnScreen: { label: "food on screen", min: 1, max: 60, step: 1, value: 8 },
+  bodyPointsGainedPerFood: { label: "length gained per food (body points)", min: 1, max: 100, step: 1, value: 30 },
+  shrinkBodyPointsPerSecond: { label: "shrinking, body points per second", min: 0, max: 20, step: 0.5, value: 3 },
+  minimumLivingBodyPointCount: { label: "starves below (body points)", min: 2, max: 60, step: 1, value: 15 },
+  computerBaseTurnRate: { label: "computer turn rate, radians per second", min: 0.5, max: 8, step: 0.1, value: 2.5 },
+  computerRandomSteeringSeconds: { label: "computer random steering after a full round, s", min: 0, max: 2, step: 0.05, value: 0.25 },
+};
+const settingDefaults = () => Object.fromEntries(Object.entries(SETTING_DEFINITIONS).map(([key, definition]) => [key, definition.value]));
+let settings = settingDefaults();
 
 const canvas = document.getElementById("canvas");
 const context = canvas.getContext("2d");
@@ -74,7 +87,7 @@ const playerTurnInput = {
   ArrowLeft: { held: false, releasedAtSeconds: -Infinity, tapTimesSeconds: [] },
   ArrowRight: { held: false, releasedAtSeconds: -Infinity, tapTimesSeconds: [] },
 };
-let playerCurrentTurnRate = PLAYER_BASE_TURN_RATE_RADIANS_PER_SECOND;
+let playerCurrentTurnRate = settings.playerBaseTurnRate;
 const secondsNow = () => performance.now() / 1000;
 window.addEventListener("keydown", event => {
   const input = playerTurnInput[event.key];
@@ -90,7 +103,7 @@ window.addEventListener("keyup", event => {
   input.held = false;
   input.releasedAtSeconds = secondsNow();
 });
-function isTurning(input, now) { return input.held || now - input.releasedAtSeconds < TURNING_CONTINUES_AFTER_RELEASE_SECONDS; }
+function isTurning(input, now) { return input.held || now - input.releasedAtSeconds < settings.turningContinuesAfterReleaseSeconds; }
 
 // ---------- world ----------
 // A snake is a head position plus body points behind it, ordered from the head to the tail.
@@ -103,8 +116,10 @@ function createSnake(headX, headY, headingRadians, bodyPoints, controlledBy) {
     deadForSeconds: null, // null while alive
     // Right after a split, the two halves touch at the cut. They ignore each other for a moment.
     splitPartner: null, splitGraceSeconds: 0,
+    // After cutting another snake, the head passes through the rest of its width without cutting again.
+    cuttingPausedSeconds: 0,
     // Computer only: how far it has turned in one direction without turning the other way.
-    sameDirectionTurnRadians: 0, targetTurningRadiusFactor: 1, turningRadiusFactor: 1,
+    sameDirectionTurnRadians: 0, randomSteeringSecondsLeft: 0, randomSteeringAmount: 0,
   };
 }
 let snakes = [];
@@ -132,9 +147,9 @@ function steerPlayer(snake, elapsedSeconds) {
     tapsInLastSecond += input.tapTimesSeconds.length;
   }
   // A single press is not a "quick tap", so only taps beyond the first count.
-  const multiplier = Math.min(MAXIMUM_TURN_RATE_MULTIPLIER, 1 + EXTRA_TURN_RATE_PER_TAP_PER_SECOND * Math.max(0, tapsInLastSecond - 1));
-  const targetTurnRate = PLAYER_BASE_TURN_RATE_RADIANS_PER_SECOND * multiplier;
-  playerCurrentTurnRate += (targetTurnRate - playerCurrentTurnRate) * (1 - Math.exp(-elapsedSeconds * TURN_RATE_SMOOTHING_PER_SECOND));
+  const multiplier = Math.min(settings.maximumTurnRateMultiplier, 1 + settings.extraTurnRatePerTap * Math.max(0, tapsInLastSecond - 1));
+  const targetTurnRate = settings.playerBaseTurnRate * multiplier;
+  playerCurrentTurnRate += (targetTurnRate - playerCurrentTurnRate) * (1 - Math.exp(-elapsedSeconds * settings.turnRateSmoothingPerSecond));
   snake.headingRadians += turnDirection * playerCurrentTurnRate * elapsedSeconds;
 }
 
@@ -157,27 +172,30 @@ function steerComputer(snake, elapsedSeconds) {
     ? Math.atan2(wrappedDelta(nearestFood.y - snake.headY, viewHeight), wrappedDelta(nearestFood.x - snake.headX, viewWidth)) + wanderOffsetNearFood
     : snake.headingRadians;
 
-  // At a fixed speed, turning radius = speed / turn rate, so a 10% smaller radius is a turn rate divided by 0.9.
-  snake.turningRadiusFactor += (snake.targetTurningRadiusFactor - snake.turningRadiusFactor) * (1 - Math.exp(-elapsedSeconds * TURNING_RADIUS_SMOOTHING_PER_SECOND));
-  const turnRate = COMPUTER_BASE_TURN_RATE_RADIANS_PER_SECOND / snake.turningRadiusFactor;
-  const difference = angleDifference(snake.headingRadians, targetHeading);
-  const turn = Math.max(-turnRate * elapsedSeconds, Math.min(turnRate * elapsedSeconds, difference));
+  const turnRate = settings.computerBaseTurnRate;
+  let turn;
+  if (snake.randomSteeringSecondsLeft > 0) {
+    // Random steering: a random amount between full left and full right, held for the whole time.
+    snake.randomSteeringSecondsLeft -= elapsedSeconds;
+    turn = snake.randomSteeringAmount * turnRate * elapsedSeconds;
+  } else {
+    const difference = angleDifference(snake.headingRadians, targetHeading);
+    turn = Math.max(-turnRate * elapsedSeconds, Math.min(turnRate * elapsedSeconds, difference));
+  }
   snake.headingRadians += turn;
 
-  // Track turning in one direction; turning the other way starts the count over and restores the radius.
-  if (turn !== 0 && Math.sign(turn) !== Math.sign(snake.sameDirectionTurnRadians)) {
-    snake.sameDirectionTurnRadians = 0;
-    snake.targetTurningRadiusFactor = 1;
-  }
+  // Track turning in one direction; turning the other way starts the count over.
+  if (turn !== 0 && Math.sign(turn) !== Math.sign(snake.sameDirectionTurnRadians)) snake.sameDirectionTurnRadians = 0;
   snake.sameDirectionTurnRadians += turn;
   if (Math.abs(snake.sameDirectionTurnRadians) >= 2 * Math.PI) {
-    snake.sameDirectionTurnRadians -= Math.sign(snake.sameDirectionTurnRadians) * 2 * Math.PI;
-    snake.targetTurningRadiusFactor *= TURNING_RADIUS_FACTOR_PER_FULL_ROUND;
+    snake.sameDirectionTurnRadians = 0;
+    snake.randomSteeringSecondsLeft = settings.computerRandomSteeringSeconds;
+    snake.randomSteeringAmount = Math.random() * 2 - 1;
   }
 }
 
 function moveSnake(snake, elapsedSeconds) {
-  const step = SNAKE_SPEED_PIXELS_PER_SECOND * elapsedSeconds;
+  const step = settings.snakeSpeedPixelsPerSecond * elapsedSeconds;
   snake.headX = wrapCoordinate(snake.headX + Math.cos(snake.headingRadians) * step, viewWidth);
   snake.headY = wrapCoordinate(snake.headY + Math.sin(snake.headingRadians) * step, viewHeight);
   snake.distanceSinceLastBodyPoint += step;
@@ -185,15 +203,15 @@ function moveSnake(snake, elapsedSeconds) {
     snake.distanceSinceLastBodyPoint -= BODY_POINT_SPACING_PIXELS;
     snake.bodyPoints.unshift({ x: snake.headX, y: snake.headY });
   }
-  snake.targetBodyPointCount -= SHRINK_BODY_POINTS_PER_SECOND * elapsedSeconds;
+  snake.targetBodyPointCount -= settings.shrinkBodyPointsPerSecond * elapsedSeconds;
   while (snake.bodyPoints.length > Math.max(0, Math.floor(snake.targetBodyPointCount))) snake.bodyPoints.pop();
-  if (snake.targetBodyPointCount < MINIMUM_LIVING_BODY_POINT_COUNT) killSnake(snake);
+  if (snake.targetBodyPointCount < settings.minimumLivingBodyPointCount) killSnake(snake);
 }
 
 function eatFood(snake) {
   foods = foods.filter(food => {
     const eaten = Math.hypot(food.x - snake.headX, food.y - snake.headY) < SNAKE_THICKNESS_PIXELS / 2 + FOOD_RADIUS_PIXELS;
-    if (eaten) snake.targetBodyPointCount += BODY_POINTS_GAINED_PER_FOOD;
+    if (eaten) snake.targetBodyPointCount += settings.bodyPointsGainedPerFood;
     return !eaten;
   });
 }
@@ -205,47 +223,54 @@ function findSelfHitIndex(snake) {
   }
   return -1;
 }
-function hitsAnotherSnake(snake) {
+// A head touching another snake's body cuts that snake at the touched point, the same way as
+// hitting oneself. Heads touching each other do nothing. Returns { other, hitIndex } or null.
+function findHitOnAnotherSnake(snake) {
   for (const other of snakes) {
     if (other === snake || other.deadForSeconds !== null) continue;
     const inSplitGrace = (other.splitPartner === snake && other.splitGraceSeconds > 0) || (snake.splitPartner === other && snake.splitGraceSeconds > 0);
     if (inSplitGrace) continue;
-    if (headTouches(snake, { x: other.headX, y: other.headY })) return true;
-    for (const point of other.bodyPoints) if (headTouches(snake, point)) return true;
+    // The first few body points are next to the other snake's head: touching them is a head-on meeting.
+    for (let index = BODY_POINTS_IGNORED_NEAR_HEAD; index < other.bodyPoints.length; index++) {
+      if (headTouches(snake, other.bodyPoints[index])) return { other, hitIndex: index };
+    }
   }
-  return false;
+  return null;
 }
 
 // The body behind the hit point becomes a new computer snake, with its head at the hit point,
 // moving the way the body was moving there. The head part keeps its controller.
-// Either part shorter than the minimum dies.
+// Either part shorter than the starving length dies.
 function splitSnakeAt(snake, hitIndex) {
   const detachedBodyPoints = snake.bodyPoints.splice(hitIndex);
   snake.targetBodyPointCount = snake.bodyPoints.length;
-  if (snake.bodyPoints.length < MINIMUM_LIVING_BODY_POINT_COUNT) killSnake(snake);
+  if (snake.bodyPoints.length < settings.minimumLivingBodyPointCount) killSnake(snake);
   if (detachedBodyPoints.length < 2) return;
   const newHead = detachedBodyPoints[0], pointBehindNewHead = detachedBodyPoints[1];
   const heading = Math.atan2(newHead.y - pointBehindNewHead.y, newHead.x - pointBehindNewHead.x);
   const newSnake = createSnake(newHead.x, newHead.y, heading, detachedBodyPoints.slice(1), "computer");
   newSnake.splitPartner = snake; newSnake.splitGraceSeconds = 0.8;
+  // The new head starts where the cut happened, often on top of the snake that cut: no cutting at first.
+  newSnake.cuttingPausedSeconds = 0.8;
   snakes.push(newSnake);
-  if (newSnake.bodyPoints.length < MINIMUM_LIVING_BODY_POINT_COUNT) killSnake(newSnake);
+  if (newSnake.bodyPoints.length < settings.minimumLivingBodyPointCount) killSnake(newSnake);
 }
 
 function update(elapsedSeconds) {
-  while (foods.length < FOOD_ON_SCREEN) addFood();
+  while (foods.length < settings.foodOnScreen) addFood();
+  if (foods.length > settings.foodOnScreen) foods.length = settings.foodOnScreen;
   const livingSnakes = snakes.filter(snake => snake.deadForSeconds === null);
   for (const snake of livingSnakes) {
     if (snake.controlledBy === "player") steerPlayer(snake, elapsedSeconds); else steerComputer(snake, elapsedSeconds);
     moveSnake(snake, elapsedSeconds);
     eatFood(snake);
     snake.splitGraceSeconds = Math.max(0, snake.splitGraceSeconds - elapsedSeconds);
+    snake.cuttingPausedSeconds = Math.max(0, snake.cuttingPausedSeconds - elapsedSeconds);
   }
-  // Hits are decided for every snake before any snake is removed, so two heads meeting both die.
-  const snakesHittingOthers = livingSnakes.filter(snake => snake.deadForSeconds === null && hitsAnotherSnake(snake));
-  snakesHittingOthers.forEach(killSnake);
   for (const snake of livingSnakes) {
     if (snake.deadForSeconds !== null) continue;
+    const hitOnOther = snake.cuttingPausedSeconds > 0 ? null : findHitOnAnotherSnake(snake);
+    if (hitOnOther) { splitSnakeAt(hitOnOther.other, hitOnOther.hitIndex); snake.cuttingPausedSeconds = CUTTING_PAUSE_SECONDS; continue; }
     const hitIndex = findSelfHitIndex(snake);
     if (hitIndex !== -1) splitSnakeAt(snake, hitIndex);
   }
@@ -258,7 +283,7 @@ function update(elapsedSeconds) {
     if (secondsUntilPlayerRespawn <= 0) { secondsUntilPlayerRespawn = null; spawnPlayer(); }
   }
   const player = playerSnake();
-  readout.textContent = `player length ${player ? player.bodyPoints.length : "dead"} · turn rate ×${(playerCurrentTurnRate / PLAYER_BASE_TURN_RATE_RADIANS_PER_SECOND).toFixed(2)} · computer snakes ${snakes.filter(s => s.controlledBy === "computer" && s.deadForSeconds === null).length}`;
+  readout.textContent = `player length ${player ? player.bodyPoints.length : "dead"} · turn rate ×${(playerCurrentTurnRate / settings.playerBaseTurnRate).toFixed(2)} · computer snakes ${snakes.filter(s => s.controlledBy === "computer" && s.deadForSeconds === null).length}`;
 }
 
 // ---------- drawing ----------
@@ -299,6 +324,39 @@ function draw() {
   }
   context.globalAlpha = 1;
 }
+
+// ---------- settings sliders (prototype only) ----------
+const settingsSliders = document.getElementById("settings-sliders");
+const copyStatus = document.getElementById("copy-status");
+function buildSettingsSliders() {
+  settingsSliders.replaceChildren();
+  for (const [key, definition] of Object.entries(SETTING_DEFINITIONS)) {
+    const row = document.createElement("label");
+    row.className = "setting";
+    const slider = Object.assign(document.createElement("input"), { type: "range", min: definition.min, max: definition.max, step: definition.step, value: settings[key] });
+    const valueText = document.createElement("span");
+    valueText.textContent = settings[key];
+    slider.addEventListener("input", () => { settings[key] = Number(slider.value); valueText.textContent = slider.value; });
+    // A slider keeps focus after use, and arrow keys would move it instead of steering the snake.
+    slider.addEventListener("change", () => slider.blur());
+    row.append(definition.label, slider, valueText);
+    settingsSliders.append(row);
+  }
+}
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); return true; } catch {}
+  const area = Object.assign(document.createElement("textarea"), { value: text });
+  document.body.append(area); area.select();
+  const copied = document.execCommand("copy"); area.remove();
+  return copied;
+}
+document.getElementById("copy-settings-button").addEventListener("click", async event => {
+  event.currentTarget.blur();
+  copyStatus.textContent = (await copyText(JSON.stringify({ experience: "snake", settings }, null, 2))) ? "copied" : "copy failed";
+  setTimeout(() => (copyStatus.textContent = ""), 1500);
+});
+document.getElementById("default-settings-button").addEventListener("click", event => { event.currentTarget.blur(); settings = settingDefaults(); buildSettingsSliders(); });
+buildSettingsSliders();
 
 let previousFrameTime = performance.now();
 function frame(now) {

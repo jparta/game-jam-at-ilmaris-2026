@@ -15,9 +15,12 @@
   #reset-button.visible { opacity: 1; pointer-events: auto; }
   /* Prototype-only controls, not part of the experience. */
   #prototype-controls {
-    position: fixed; right: 8px; bottom: 8px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+    position: fixed; right: 8px; bottom: 8px; max-width: 360px; max-height: calc(100% - 80px); overflow: auto;
     background: #f1f1f1; border: 1px solid #c8c8c8; padding: 6px 8px; color: #333;
   }
+  #prototype-controls .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .setting { display: grid; grid-template-columns: 1fr 110px 44px; gap: 6px; align-items: center; margin-top: 3px; }
+  .setting input { width: 110px; }
 </style>
 </head>
 <body>
@@ -29,28 +32,52 @@
   </svg>
 </button>
 <div id="prototype-controls">
-  <label>scenario <select id="scenario-select"></select></label>
-  <span id="readout"></span>
+  <div class="row"><label>scenario <select id="scenario-select"></select></label> <span id="readout"></span></div>
+  <details open><summary>settings for this scenario</summary>
+    <div id="settings-sliders"></div>
+    <div class="row" style="margin-top:6px"><button id="copy-settings-button" type="button">copy settings</button><button id="default-settings-button" type="button">defaults</button><span id="copy-status"></span></div>
+  </details>
 </div>
 <script>
-// All positions are in CSS pixels. Distances in the scenarios are fractions of the canvas diagonal.
+// All positions are in CSS pixels. Distances in the settings are fractions of the canvas diagonal.
 const DOT_RADIUS_PIXELS = 6;
-const SECONDS_BETWEEN_MOVES = 1;
 const SECONDS_BEFORE_RESET_BUTTON_APPEARS = 8;
 const EDGE_MARGIN_FRACTION_OF_DIAGONAL = 0.03;
+const degreesToRadians = degrees => degrees * Math.PI / 180;
 
-const LEADER_MOVE_FRACTION_RANGE = [0.10, 0.30];
-// Followers move half as far as leaders ("halved", derived from the leader range).
-const FOLLOWER_MOVE_FRACTION_RANGE = LEADER_MOVE_FRACTION_RANGE.map(fraction => fraction / 2);
-// A follower's direction is off by a random angle between 0 and 25% of a half turn, either way.
-const FOLLOWER_MAXIMUM_ANGLE_ERROR_RADIANS = 0.25 * Math.PI;
-// A follower is content when it is within this distance of its target, and never moves closer.
-const FOLLOWER_ARRIVAL_FRACTION = 0.05;
-
-// Two leaders: their separation starts at 5% of the diagonal and grows with every leader move.
-const LEADER_SEPARATION_START_FRACTION = 0.05;
-const LEADER_SEPARATION_GROWTH_PER_LEADER_MOVE_FRACTION = 0.01;
-const LEADER_SEPARATION_MAXIMUM_FRACTION = 0.5;
+// ---------- settings (prototype sliders) ----------
+// Each scenario has its own copy of the settings it uses, so they can be tuned separately.
+const SETTING_DEFINITIONS = {
+  secondsBetweenMoves: { label: "seconds between moves", min: 0.1, max: 3, step: 0.05 },
+  leaderMoveMinimum: { label: "leader move, shortest (of diagonal)", min: 0, max: 0.5, step: 0.005 },
+  leaderMoveMaximum: { label: "leader move, longest (of diagonal)", min: 0, max: 0.5, step: 0.005 },
+  leaderAngleOffsetDegrees: { label: "leader direction offset, ± degrees", min: 0, max: 180, step: 1 },
+  leaderHeadingChangeShareOfTurn: { label: "leader heading change, ± share of a full turn", min: 0, max: 0.5, step: 0.01 },
+  followerMovesPerFollower: { label: "follower moves per follower, per cycle", min: 1, max: 5, step: 1 },
+  followerCloseMinimum: { label: "follower closes, least (of distance)", min: 0, max: 1, step: 0.01 },
+  followerCloseMaximum: { label: "follower closes, most (of distance)", min: 0, max: 1, step: 0.01 },
+  followerAngleErrorDegrees: { label: "follower direction error, ± degrees", min: 0, max: 90, step: 1 },
+  followerArrivalDistance: { label: "follower stops within (of diagonal)", min: 0, max: 0.2, step: 0.005 },
+  separationStart: { label: "leader separation at start (of diagonal)", min: 0, max: 0.5, step: 0.005 },
+  separationGrowthPerLeaderMove: { label: "separation growth per leader move", min: 0, max: 0.1, step: 0.001 },
+  separationExitThreshold: { label: "leaders leave at separation", min: 0.05, max: 1.2, step: 0.01 },
+};
+const DEFAULT_SETTINGS_BY_SCENARIO = {
+  leaderAndTwoFollowers: {
+    secondsBetweenMoves: 1, leaderMoveMinimum: 0.10, leaderMoveMaximum: 0.20, leaderAngleOffsetDegrees: 15,
+    followerMovesPerFollower: 2, followerCloseMinimum: 0.15, followerCloseMaximum: 0.25, followerAngleErrorDegrees: 45, followerArrivalDistance: 0.03,
+  },
+  twoLeadersTwoFollowers: {
+    secondsBetweenMoves: 1, leaderMoveMinimum: 0.10, leaderMoveMaximum: 0.20, leaderHeadingChangeShareOfTurn: 0.10,
+    followerMovesPerFollower: 2, followerCloseMinimum: 0.15, followerCloseMaximum: 0.25, followerAngleErrorDegrees: 45, followerArrivalDistance: 0.03,
+    separationStart: 0.05, separationGrowthPerLeaderMove: 0.01, separationExitThreshold: 0.5,
+  },
+  ducks: {
+    secondsBetweenMoves: 1, leaderMoveMinimum: 0.10, leaderMoveMaximum: 0.20, leaderAngleOffsetDegrees: 15,
+    followerCloseMinimum: 0.15, followerCloseMaximum: 0.25, followerAngleErrorDegrees: 45, followerArrivalDistance: 0.03,
+  },
+};
+const settingsByScenario = JSON.parse(JSON.stringify(DEFAULT_SETTINGS_BY_SCENARIO));
 
 // ---------- geometry helpers ----------
 let viewWidth = 0, viewHeight = 0;
@@ -58,80 +85,109 @@ const diagonal = () => Math.hypot(viewWidth, viewHeight);
 const distanceBetween = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const randomBetween = (low, high) => low + Math.random() * (high - low);
 const pickRandom = items => items[Math.floor(Math.random() * items.length)];
-function isInside(x, y) {
+const angleFromTo = (from, to) => Math.atan2(to.y - from.y, to.x - from.x);
+const pointAt = (from, angle, length) => ({ x: from.x + Math.cos(angle) * length, y: from.y + Math.sin(angle) * length });
+const middle = () => ({ x: viewWidth / 2, y: viewHeight / 2 });
+const centerOf = points => ({ x: points.reduce((sum, p) => sum + p.x, 0) / points.length, y: points.reduce((sum, p) => sum + p.y, 0) / points.length });
+function isInside(point) {
   const margin = EDGE_MARGIN_FRACTION_OF_DIAGONAL * diagonal();
-  return x >= margin && x <= viewWidth - margin && y >= margin && y <= viewHeight - margin;
+  return point.x >= margin && point.x <= viewWidth - margin && point.y >= margin && point.y <= viewHeight - margin;
 }
 function clampInside(point) {
   const margin = EDGE_MARGIN_FRACTION_OF_DIAGONAL * diagonal();
   return { x: Math.min(viewWidth - margin, Math.max(margin, point.x)), y: Math.min(viewHeight - margin, Math.max(margin, point.y)) };
 }
+const leaderMoveLength = settings => randomBetween(settings.leaderMoveMinimum, Math.max(settings.leaderMoveMinimum, settings.leaderMoveMaximum)) * diagonal();
 
-// A leader's move: a random distance in the leader range, in a random direction that stays on screen.
-function leaderMoveTarget(dot) {
-  const length = randomBetween(...LEADER_MOVE_FRACTION_RANGE) * diagonal();
-  for (let attempt = 0; attempt < 30; attempt++) {
-    const angle = Math.random() * 2 * Math.PI;
-    const x = dot.x + Math.cos(angle) * length, y = dot.y + Math.sin(angle) * length;
-    if (isInside(x, y)) return { x, y };
+// Tries random angles within ±spread of baseAngle until the move stays on screen.
+// If no direction fits, the move heads for the middle instead.
+function moveWithinSpread(dot, baseAngle, spreadRadians, length) {
+  for (let attempt = 0; attempt < 40; attempt++) {
+    const angle = baseAngle + randomBetween(-1, 1) * spreadRadians;
+    const target = pointAt(dot, angle, length);
+    if (isInside(target)) return { ...target, angle };
   }
-  // No direction fits (a long move near a corner): head for the middle instead.
-  const angle = Math.atan2(viewHeight / 2 - dot.y, viewWidth / 2 - dot.x);
-  return clampInside({ x: dot.x + Math.cos(angle) * length, y: dot.y + Math.sin(angle) * length });
+  const angle = angleFromTo(dot, middle());
+  return { ...clampInside(pointAt(dot, angle, Math.min(length, distanceBetween(dot, middle())))), angle };
 }
 
-// A follower's move toward a target point: a random distance in the follower range, with an
-// angle error, but never further than needed to end within the arrival distance of the target.
-// Returns null when the follower is already close enough.
-function followerMoveTarget(dot, target) {
-  const arrivalDistance = FOLLOWER_ARRIVAL_FRACTION * diagonal();
+// A leader with followers: moves away from the followers' center, offset by a random angle.
+function leaderMoveAwayFromFollowers(leader, followers, settings) {
+  const awayAngle = angleFromTo(centerOf(followers), leader);
+  return moveWithinSpread(leader, awayAngle, degreesToRadians(settings.leaderAngleOffsetDegrees), leaderMoveLength(settings));
+}
+
+// A follower's move: it closes a random share of the distance to its target, with a direction
+// error. It doesn't move when it's already within the arrival distance.
+function followerMoveTarget(dot, target, settings) {
   const distanceToTarget = distanceBetween(dot, target);
-  if (distanceToTarget <= arrivalDistance) return null;
-  const length = Math.min(randomBetween(...FOLLOWER_MOVE_FRACTION_RANGE) * diagonal(), distanceToTarget - arrivalDistance);
-  const angle = Math.atan2(target.y - dot.y, target.x - dot.x) + randomBetween(-1, 1) * FOLLOWER_MAXIMUM_ANGLE_ERROR_RADIANS;
-  return clampInside({ x: dot.x + Math.cos(angle) * length, y: dot.y + Math.sin(angle) * length });
+  if (distanceToTarget <= settings.followerArrivalDistance * diagonal()) return null;
+  const length = randomBetween(settings.followerCloseMinimum, Math.max(settings.followerCloseMinimum, settings.followerCloseMaximum)) * distanceToTarget;
+  const angle = angleFromTo(dot, target) + randomBetween(-1, 1) * degreesToRadians(settings.followerAngleErrorDegrees);
+  return clampInside(pointAt(dot, angle, length));
+}
+
+// The cycle for scenarios with free followers: the leader moves, then
+// (follower moves per follower × followers) moves, each by a randomly picked follower.
+function cycleStep(state, followerCount, leaderSteps, settings) {
+  const cycleLength = leaderSteps + settings.followerMovesPerFollower * followerCount;
+  return state.step++ % cycleLength;
 }
 
 // ---------- scenarios ----------
 // Each scenario says how many dots it needs before it starts, whether more can be added after
 // that, which role each dot gets (in the order they were added), and which moves come next.
-// nextMoves(dots, state) returns a list of { dot, toX, toY } that start at the same time.
+// nextMoves(dots, state, settings) returns a list of { dot, x, y } that start at the same time.
 const SCENARIOS = {
   leaderAndTwoFollowers: {
     dotsToStart: 3, moreDotsAllowed: false,
     roles: ["leader", "follower", "follower"],
-    // Cycle: the leader moves once, then two follower moves, each by a randomly picked follower.
     createState: () => ({ step: 0 }),
-    nextMoves(dots, state) {
+    nextMoves(dots, state, settings) {
       const leader = dots[0], followers = dots.slice(1);
-      const step = state.step++ % 3;
-      if (step === 0) return [{ dot: leader, ...leaderMoveTarget(leader) }];
+      if (cycleStep(state, followers.length, 1, settings) === 0) return [{ dot: leader, ...leaderMoveAwayFromFollowers(leader, followers, settings) }];
       const follower = pickRandom(followers);
-      const target = followerMoveTarget(follower, leader);
+      const target = followerMoveTarget(follower, leader, settings);
       return target ? [{ dot: follower, ...target }] : [];
     },
   },
   twoLeadersTwoFollowers: {
     dotsToStart: 4, moreDotsAllowed: false,
     roles: ["leader", "leader", "follower", "follower"],
-    // Cycle: the leaders move together (one picked at random moves, the other keeps the
-    // separation from it), then two follower moves, each by a randomly picked follower.
+    // Cycle: one leader picked at random moves, then the other leader moves onto the circle around
+    // it whose radius is the separation, then the follower moves. Each leader keeps a heading and
+    // changes it a little on every move. The separation grows with every leader move; when it
+    // reaches the exit threshold, the leaders head for their nearest edges and leave the screen.
     // Followers aim at an average of the leaders' positions, weighted by 1 / distance², so the
     // nearer leader counts much more and a follower drifts into following one of them.
-    createState: () => ({ step: 0, leaderMoveCount: 0 }),
-    nextMoves(dots, state) {
+    createState: () => ({ step: 0, leaderMoveCount: 0, headings: null, leaving: false, firstMover: 0 }),
+    nextMoves(dots, state, settings) {
       const leaders = dots.slice(0, 2), followers = dots.slice(2);
-      const step = state.step++ % 3;
-      if (step === 0) {
+      if (!state.headings) {
+        // The leaders start heading away from each other.
+        state.headings = [angleFromTo(leaders[1], leaders[0]), angleFromTo(leaders[0], leaders[1])];
+      }
+      const step = cycleStep(state, followers.length, 2, settings);
+      if (step === 0 || step === 1) {
+        if (step === 0) state.firstMover = Math.floor(Math.random() * 2);
+        const moverIndex = step === 0 ? state.firstMover : 1 - state.firstMover;
+        const mover = leaders[moverIndex], other = leaders[1 - moverIndex];
+        const length = leaderMoveLength(settings);
         state.leaderMoveCount++;
-        const separation = Math.min(LEADER_SEPARATION_MAXIMUM_FRACTION,
-          LEADER_SEPARATION_START_FRACTION + LEADER_SEPARATION_GROWTH_PER_LEADER_MOVE_FRACTION * state.leaderMoveCount) * diagonal();
-        const mover = pickRandom(leaders), partner = leaders.find(leader => leader !== mover);
-        const moverTarget = leaderMoveTarget(mover);
-        // The partner keeps its side relative to the mover, at the current separation.
-        const awayAngle = Math.atan2(partner.y - mover.y, partner.x - mover.x);
-        const partnerTarget = clampInside({ x: moverTarget.x + Math.cos(awayAngle) * separation, y: moverTarget.y + Math.sin(awayAngle) * separation });
-        return [{ dot: mover, ...moverTarget }, { dot: partner, ...partnerTarget }];
+        const separation = (settings.separationStart + settings.separationGrowthPerLeaderMove * state.leaderMoveCount) * diagonal();
+        if (state.leaving || separation >= settings.separationExitThreshold * diagonal()) {
+          state.leaving = true;
+          return [{ dot: mover, ...pointAt(mover, nearestEdgeAngle(mover), length) }];
+        }
+        const spread = settings.leaderHeadingChangeShareOfTurn * 2 * Math.PI;
+        let target;
+        if (step === 0) {
+          target = moveWithinSpread(mover, state.headings[moverIndex], spread, length);
+        } else {
+          target = moveOntoSeparationCircle(mover, other, state.headings[moverIndex], spread, length, separation);
+        }
+        if (distanceBetween(mover, target) > 1) state.headings[moverIndex] = angleFromTo(mover, target);
+        return [{ dot: mover, x: target.x, y: target.y }];
       }
       const follower = pickRandom(followers);
       const weights = leaders.map(leader => 1 / Math.max(1, distanceBetween(follower, leader)) ** 2);
@@ -140,7 +196,7 @@ const SCENARIOS = {
         x: (leaders[0].x * weights[0] + leaders[1].x * weights[1]) / weightSum,
         y: (leaders[0].y * weights[0] + leaders[1].y * weights[1]) / weightSum,
       };
-      const moveTarget = followerMoveTarget(follower, target);
+      const moveTarget = followerMoveTarget(follower, target, settings);
       return moveTarget ? [{ dot: follower, ...moveTarget }] : [];
     },
   },
@@ -149,14 +205,35 @@ const SCENARIOS = {
     roles: ["leader", "follower", "follower"], // every dot added later is a follower, at the end of the queue
     // Cycle: the leader moves, then every follower in queue order moves toward the dot ahead of it.
     createState: () => ({ step: 0 }),
-    nextMoves(dots, state) {
+    nextMoves(dots, state, settings) {
       const step = state.step++ % dots.length;
-      if (step === 0) return [{ dot: dots[0], ...leaderMoveTarget(dots[0]) }];
-      const target = followerMoveTarget(dots[step], dots[step - 1]);
+      if (step === 0) return [{ dot: dots[0], ...leaderMoveAwayFromFollowers(dots[0], dots.slice(1), settings) }];
+      const target = followerMoveTarget(dots[step], dots[step - 1], settings);
       return target ? [{ dot: dots[step], ...target }] : [];
     },
   },
 };
+
+// The second leader's move: it would move along its (slightly changed) heading; the point it lands
+// on is pulled onto the circle around the other leader whose radius is the separation.
+// It tries headings within the spread until the landing point is on screen; if none is, it takes
+// the point on the circle nearest the middle of the screen.
+function moveOntoSeparationCircle(mover, other, heading, spread, length, separation) {
+  const ontoCircle = point => {
+    const angle = angleFromTo(other, point);
+    return pointAt(other, angle, separation);
+  };
+  for (let attempt = 0; attempt < 40; attempt++) {
+    const target = ontoCircle(pointAt(mover, heading + randomBetween(-1, 1) * spread, length));
+    if (isInside(target)) return target;
+  }
+  return clampInside(ontoCircle(middle()));
+}
+function nearestEdgeAngle(point) {
+  const distances = [point.x, viewWidth - point.x, point.y, viewHeight - point.y];
+  const nearest = distances.indexOf(Math.min(...distances));
+  return [Math.PI, 0, -Math.PI / 2, Math.PI / 2][nearest];
+}
 
 const EASING_FUNCTIONS = {
   easeOutQuad: t => 1 - (1 - t) * (1 - t),
@@ -186,11 +263,12 @@ let dots = [];               // { x, y } in CSS pixels, in the order they were a
 let activeMoves = [];        // { dot, fromX, fromY, toX, toY, startTime }
 let scenarioState = null;
 let started = false;
-let secondsUntilNextMove = SECONDS_BETWEEN_MOVES;
+let secondsUntilNextMove = 1;
 let secondsSinceStart = 0;
 let easingIndex = EASING_NAMES.indexOf("easeInOutCubic");
 let moveDurationSeconds = 0.8;
 const currentScenario = () => SCENARIOS[scenarioSelect.value];
+const currentSettings = () => settingsByScenario[scenarioSelect.value];
 
 function pickRandomScenario() {
   const others = Object.keys(SCENARIOS).filter(name => name !== scenarioSelect.value);
@@ -200,7 +278,44 @@ function startOver() {
   dots = []; activeMoves = []; started = false; secondsSinceStart = 0;
   scenarioState = currentScenario().createState();
   resetButton.classList.remove("visible");
+  buildSettingsSliders();
 }
+
+// ---------- settings sliders (prototype only) ----------
+const settingsSliders = document.getElementById("settings-sliders");
+const copyStatus = document.getElementById("copy-status");
+function buildSettingsSliders() {
+  settingsSliders.replaceChildren();
+  const settings = currentSettings();
+  for (const key of Object.keys(settings)) {
+    const definition = SETTING_DEFINITIONS[key];
+    const row = document.createElement("label");
+    row.className = "setting";
+    const slider = Object.assign(document.createElement("input"), { type: "range", min: definition.min, max: definition.max, step: definition.step, value: settings[key] });
+    const valueText = document.createElement("span");
+    valueText.textContent = settings[key];
+    slider.addEventListener("input", () => { settings[key] = Number(slider.value); valueText.textContent = slider.value; });
+    row.append(definition.label, slider, valueText);
+    settingsSliders.append(row);
+  }
+}
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); return true; } catch {}
+  const area = Object.assign(document.createElement("textarea"), { value: text });
+  document.body.append(area); area.select();
+  const copied = document.execCommand("copy"); area.remove();
+  return copied;
+}
+document.getElementById("copy-settings-button").addEventListener("click", async () => {
+  const text = JSON.stringify({ experience: "unity", scenario: scenarioSelect.value, settings: currentSettings() }, null, 2);
+  copyStatus.textContent = (await copyText(text)) ? "copied" : "copy failed";
+  setTimeout(() => (copyStatus.textContent = ""), 1500);
+});
+document.getElementById("default-settings-button").addEventListener("click", () => {
+  settingsByScenario[scenarioSelect.value] = { ...DEFAULT_SETTINGS_BY_SCENARIO[scenarioSelect.value] };
+  buildSettingsSliders();
+});
+
 scenarioSelect.value = pickRandom(Object.keys(SCENARIOS));
 startOver();
 scenarioSelect.addEventListener("change", () => { startOver(); scenarioSelect.blur(); });
@@ -220,7 +335,7 @@ canvas.addEventListener("pointerdown", event => {
   const scenario = currentScenario();
   if (!started || scenario.moreDotsAllowed) {
     dots.push({ x: event.offsetX, y: event.offsetY });
-    if (!started && dots.length === scenario.dotsToStart) { started = true; secondsUntilNextMove = SECONDS_BETWEEN_MOVES; }
+    if (!started && dots.length === scenario.dotsToStart) { started = true; secondsUntilNextMove = currentSettings().secondsBetweenMoves; }
   } else {
     easingIndex = (easingIndex + 1) % EASING_NAMES.length;
   }
@@ -238,8 +353,9 @@ function update(now) {
   previousFrameTime = now;
 
   const easing = EASING_FUNCTIONS[EASING_NAMES[easingIndex]];
+  const moveDurationMilliseconds = 1000 * Math.min(moveDurationSeconds, currentSettings().secondsBetweenMoves);
   activeMoves = activeMoves.filter(move => {
-    const progress = Math.min(1, (now - move.startTime) / 1000 / moveDurationSeconds);
+    const progress = Math.min(1, (now - move.startTime) / moveDurationMilliseconds);
     const eased = easing(progress);
     move.dot.x = move.fromX + (move.toX - move.fromX) * eased;
     move.dot.y = move.fromY + (move.toY - move.fromY) * eased;
@@ -251,16 +367,16 @@ function update(now) {
     if (secondsSinceStart >= SECONDS_BEFORE_RESET_BUTTON_APPEARS) resetButton.classList.add("visible");
     secondsUntilNextMove -= elapsedSeconds;
     if (secondsUntilNextMove <= 0) {
-      secondsUntilNextMove += SECONDS_BETWEEN_MOVES;
+      secondsUntilNextMove = Math.max(0, secondsUntilNextMove + currentSettings().secondsBetweenMoves);
       // Moves still running snap to their end before the next ones start.
       for (const move of activeMoves) { move.dot.x = move.toX; move.dot.y = move.toY; }
-      activeMoves = currentScenario().nextMoves(dots, scenarioState).map(move => ({
+      activeMoves = currentScenario().nextMoves(dots, scenarioState, currentSettings()).map(move => ({
         dot: move.dot, fromX: move.dot.x, fromY: move.dot.y, toX: move.x, toY: move.y, startTime: now,
       }));
     }
   }
   const scenario = currentScenario();
-  readout.textContent = `easing ${EASING_NAMES[easingIndex]} (left click once full) · move ${moveDurationSeconds.toFixed(2)} s (scroll) · dots ${dots.length}/${scenario.dotsToStart}${scenario.moreDotsAllowed ? "+" : ""}`;
+  readout.textContent = `easing ${EASING_NAMES[easingIndex]} (left click once full) · move ${moveDurationSeconds.toFixed(2)} s (scroll) · dots ${dots.length}/${scenario.dotsToStart}${scenario.moreDotsAllowed ? "+" : ""}${scenarioState.leaving ? " · leaders leaving" : ""}`;
 }
 
 function draw() {
@@ -278,6 +394,8 @@ function draw() {
 
 function frame(now) { update(now); draw(); requestAnimationFrame(frame); }
 requestAnimationFrame(frame);
+// For automated checks: lets a test place dots and pick a scenario without clicking.
+window.unityPrototype = { get dots() { return dots; }, get state() { return scenarioState; }, scenarioSelect, startOver };
 </script>
 </body>
 </html>
