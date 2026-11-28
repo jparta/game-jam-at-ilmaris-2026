@@ -26,3 +26,5 @@
 - **Final experiences.** Decided by the human: they grow out of the prototype files, cleaned up.
 - **How experiences plug in.** Decided by the human: iframes. Each experience stays its own page, shown in an iframe inside the growing bubble; it tells the site through messages when its objective is done and when Esc is pressed.
 - **Tooling.** Decided by the human: plain files, no build step.
+
+- **Squares instead of bubbles.** Decided by the human: the selection page shows squares, slightly offset, in a path-like formation, with no chasing. The agent made an opened experience grow out of its square to fill the screen (from the earlier bubble decision). First version: site/src/index.html. Thumbnails and objective reporting are not built yet; only Snake is unlocked, and "?unlock-all" in the address unlocks everything for playtesting.
