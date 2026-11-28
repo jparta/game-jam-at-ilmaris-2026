@@ -24,4 +24,5 @@
 - **Selection screen look.** Decided by the human: one bubble per experience; a locked bubble has a blue tint and no thumbnail; an unlocked one shows a circle-cropped thumbnail. See description.md.
 - **Catching a bubble and going back.** Decided by the human: the caught bubble stays where it was clicked and grows to fill the screen, turning into a rectangle; Esc goes back. See description.md.
 - **Final experiences.** Decided by the human: they grow out of the prototype files, cleaned up.
-- **How experiences plug in, and tooling.** Not decided yet: the human asked for the pros and cons.
+- **How experiences plug in.** Decided by the human: iframes. Each experience stays its own page, shown in an iframe inside the growing bubble; it tells the site through messages when its objective is done and when Esc is pressed.
+- **Tooling.** Decided by the human: plain files, no build step.
