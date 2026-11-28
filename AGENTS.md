@@ -47,6 +47,10 @@ Each experience lives in experiences/<name>/, with two folders:
   - technical.md: how the experience is built. Written and maintained by the agent.
 - src/: the code.
 
+The site itself (the selection UI and anything shared between experiences) follows the same pattern in site/docs/ and site/src/.
+
+The prototype test page is playtest/index.html. It loads each experience's prototype in an iframe.
+
 Ideas/ holds the original idea lists. Keep it.
 
 # Writing
