@@ -16,3 +16,10 @@
 - **Font.** Decided by the human: Cambria Bold.
 - **No first click.** Decided by the human: the final experience must not need a click before typing.
 - **Tree.** Decided by the human: the tree behaviour is good for now.
+
+## 2026-11-28 (fourth round)
+
+- **Tree or network.** Decided by the human: the network (graph). The tree was removed.
+- **Overlapping labels.** Decided by the human: labels must not overlap; the push between nodes depends on the distance between the label boxes, not the node centers.
+- **Seconds per node.** Decided by the human: horizontal scroll changes the seconds per node.
+- **Rate limits.** Decided by the human: enough to pause and retry when the limit is hit.

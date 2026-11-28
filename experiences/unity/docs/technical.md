@@ -1,37 +1,45 @@
 # Unity: technical notes
 
-## Prototype (updated 2026-11-28, second round)
+## Prototype (updated 2026-11-28, fourth round)
 
 File: `src/prototype.html`, a single self-contained page using a 2D canvas and no libraries. The rendering approach for the final version is the human's decision; the prototype's choice does not settle it.
 
-Positions are in CSS pixels. Distances in the scenarios are fractions of the canvas diagonal, so they scale with the window. Dots stay at least 3% of the diagonal away from the edges.
+Positions are in CSS pixels. Distances are fractions of the canvas diagonal, so they scale with the window. Dots stay at least 3% of the diagonal away from the edges, except leaders leaving the screen.
 
 ### Scenarios
 
-Scenarios replaced the earlier formulas, which kept the dots on screen but moved them too randomly to tell one formula from another. A random scenario is picked on page load; the reset button picks a different one at random.
+A random scenario is picked on page load; the reset button picks a different one at random. Each scenario says how many dots it needs before it starts, whether more dots can be added after that, and which role each dot gets, in the order the dots were added. One move starts every "seconds between moves" (1 second by default).
 
-Each scenario says how many dots it needs before it starts, whether more dots can be added after that, and which role each dot gets, in the order the dots were added. Every second, the scenario's next move (or moves) starts.
-
-Shared rules:
-- A leader's move: a random length between 10% and 30% of the diagonal, in a random direction that keeps the dot on screen. If no direction fits, the leader heads for the middle.
-- A follower's move: a random length between 5% and 15% of the diagonal (half the leader range, derived from it), toward its target, with a random angle error of up to 25% of a half turn (45°) either way. A follower never moves closer than 5% of the diagonal to its target; if it is already that close, it doesn't move.
+Shared rules (default values; every number is a slider, separately for each scenario):
+- A leader's move (one leader, and ducks): a random length between 10% and 20% of the diagonal. The direction is away from the center of its followers (the opposite of the direction toward that center), offset by a random angle between -15° and +15°. If no direction in that range keeps the dot on screen, the leader heads for the middle.
+- A follower's move: it closes a random share, between 15% and 25%, of the distance to its target, with a random direction error of up to 45° either way. A follower within 3% of the diagonal of its target doesn't move.
+- Followers that aren't in a queue: after the leader's move(s), there are 2 follower moves per follower, and each move is made by a randomly picked follower.
 
 | Name | Dots to start | More dots later | Roles in adding order | Cycle of moves |
 |---|---|---|---|---|
-| leaderAndTwoFollowers | 3 | no | leader, follower, follower | the leader moves; then two follower moves, each by a randomly picked follower, aiming at the leader |
-| twoLeadersTwoFollowers | 4 | no | leader, leader, follower, follower | one leader, picked at random, moves and the other moves with it, keeping its side at the current separation; then two follower moves as above, aiming at the leaders' positions averaged with weights 1 / distance² |
-| ducks | 3 | yes, each joins the end of the queue | leader, then followers | the leader moves; then each follower in queue order moves toward the dot ahead of it, one per second |
+| leaderAndTwoFollowers | 3 | no | leader, follower, follower | the leader moves; then 4 follower moves, aiming at the leader |
+| twoLeadersTwoFollowers | 4 | no | leader, leader, follower, follower | one leader, picked at random, moves; then the other leader moves onto the separation circle; then 4 follower moves, aiming at the leaders' positions averaged with weights 1 / distance² |
+| ducks | 3 | yes, each joins the end of the queue | leader, then followers | the leader moves; then each follower in queue order moves toward the dot ahead of it |
 
-Two leaders: the separation starts at 5% of the diagonal and grows by 1% of the diagonal with every leader move, up to 50%. Weighting by 1 / distance² makes the nearer leader count much more, so as the leaders drift apart, each follower ends up following one of them.
+Two leaders:
+- Each leader keeps a heading. At the start, the two headings point away from each other. On every move, the heading changes by a random amount of up to 10% of a full turn (36°) either way.
+- The first leader to move goes along its new heading. If that would take it too close to an edge, other headings within the same range are tried; if none fits, it heads for the middle.
+- The second leader to move would go along its own new heading; the point it would land on is pulled onto the circle around the first leader whose radius is the separation (the nearest point of that circle). Headings within the range are tried until that point is on screen; if none is, it takes the point of the circle nearest the middle of the screen. Its heading becomes the direction it actually moved.
+- The separation starts at 5% of the diagonal and grows by 1% of the diagonal with every leader move. When it reaches 50%, the leaders stop following these rules: each one heads for its nearest edge, a leader move at a time, and leaves the screen. The followers keep aiming at the leaders, so they gather at the edges.
+- Not tested yet: how the heading rule behaves in corners over long runs. In the screenshots so far, the pull onto the separation circle can make the second leader jump far when the first one moved far.
+
+Weighting by 1 / distance² makes the nearer leader count much more, so as the leaders drift apart, each follower ends up following one of them.
 
 ### Controls
 
 - Left click adds dots while the scenario takes them. Once it is full, a left click switches to the next easing curve (easeOutQuad, easeInOutCubic, easeOutExpo, easeOutBack, easeOutElastic, easeOutBounce). In ducks, every left click adds a dot, so the curve can't be changed there.
-- Vertical scroll changes the move duration, from 0.1 to 1 second in steps of 0.05.
+- Vertical scroll changes the move duration, from 0.1 to 1 second in steps of 0.05. A move never lasts longer than the time between moves.
 - The reset button in the top-right corner fades in 8 seconds after the scenario starts. It clears the dots and picks a different scenario.
-- Prototype-only: the scenario selector and a readout.
+- Prototype-only: the scenario selector, a readout, and the settings panel.
 
-Moves still running when the next second starts snap to their end first.
+Prototype-only settings panel: a slider for each tunable number, a "copy settings" button that copies the current values as JSON to the clipboard (so the human can paste them back to the agent), and a "defaults" button. Each prototype has its own copy of the panel code, to keep each prototype a single self-contained file; the panel isn't meant for the final experience.
+
+Moves still running when the next move starts snap to their end first.
 
 ## Earlier: formulas (first round, replaced)
 

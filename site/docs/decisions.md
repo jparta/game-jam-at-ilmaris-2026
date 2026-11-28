@@ -11,3 +11,9 @@
 - **Networks.** Decided by the human: skipped for now. It may not be interesting or fun enough, and the human may already have a prototype of it elsewhere.
 - **Experience selection as a path.** Decided by the human: the next experience's visuals and access unlock by completing an objective in the latest experience; names show on hover only for unlocked experiences and the next one. See description.md.
 - **Names.** Decided by the human: Translation drift becomes Map of Meaning and Visualization becomes Vantage. The folders were renamed to match.
+
+## 2026-11-28 (fourth round)
+
+- **Next step.** Decided by the human: build the experience selection UI next, with all of the experiences in it.
+- **Order of the path.** Decided by the human: Snake, Map of Meaning, Unity, Vantage. Vantage has no objective.
+- **Where unlock progress is saved.** Decided by the human: in the visitor's browser (localStorage).

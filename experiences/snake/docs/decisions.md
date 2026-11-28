@@ -14,3 +14,9 @@
 - **Steering.** Decided by the human: hold to turn; quick taps decrease the turning radius, relative to the tapping speed; turning stays smooth when tapping.
 - **Computer snakes circling food.** Decided by the human: when a computer snake has steered in the same direction for a whole round, its turning radius decreases by 10%, smoothly.
 - **Numbers.** Decided by the human: the food, shrinking, minimum length and speed values sound about right.
+
+## 2026-11-28 (fourth round)
+
+- **Dying.** Decided by the human: the only way to die is to starve (not eating fast enough). The agent implemented hitting another snake as cutting it, the same as hitting oneself, and kept cut pieces shorter than the minimum length dying at once as starving; both are asked about.
+- **Computer snakes circling food.** Decided by the human: 250 ms of random steering instead of tightening the turn.
+- **Sliders.** Decided by the human: steering is too aggressive and there is too little food; sliders for the numbers, with a button that copies the settings.

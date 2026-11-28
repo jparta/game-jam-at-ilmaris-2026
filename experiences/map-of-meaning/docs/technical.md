@@ -27,7 +27,7 @@ The site is static and hosted on GitHub Pages, so it has no server of its own. A
 
 Wiktionary content, and therefore Kaikki's data, is available under CC BY-SA and GFDL. CC BY-SA asks for credit to the source, a link to it, the licence's name with a link, and a note if the material was changed. Share-alike applies to material we adapt and publish ourselves, such as a dataset derived from Wiktionary; showing the live data with credit does not create such a dataset. This is a practical reading, not legal advice.
 
-## Prototype (updated 2026-11-28, second round)
+## Prototype (updated 2026-11-28, fourth round)
 
 File: `src/prototype.html`, a single self-contained page using a 2D canvas and no libraries. The rendering approach for the final version is the human's decision; the prototype's choice does not settle it.
 
@@ -38,12 +38,18 @@ All data comes from the English Wiktionary, requested live from the browser thro
 - Requests: at most 3 at once. Each sends `Api-User-Agent: MapOfMeaning/0.1 (browser game prototype)`, with no personal or project details. An HTTP 429 or 503 answer, or the API error `ratelimited`, pauses all requests for the Retry-After time (or 5 seconds, doubling on each retry), and the request is retried up to 4 times. The readout counts rate-limited answers.
 - An English word's neighbours are its translations. They come from the "Translations" tables in the English section of its page. Long entries keep some tables on a "word/translations" subpage; those are read first, to keep the entry's own order. For each chosen language, the first translation from each of the first two sense tables is used, so at most two per language. Unchecked tables (`checktrans-top`) are skipped.
 - A word in another language has English words as neighbours. They come from the links in the definition lines (`# ...`) of that language's section on the English Wiktionary page, at most three. An inflected form without definitions of its own (`inflection of|fi|valo|...`) uses its base word's definitions.
-- The typed word's language: English if its page has English translation tables; otherwise the first chosen language whose section exists on the page. If neither, the word is not found: the typed text flashes red for 0.8 seconds and stays, so it can be corrected.
+- The typed word's language: English if its page has English translation tables; otherwise the first chosen language (by default Finnish, German or French) whose section exists on the page. If neither, the word is not found: the typed text flashes red for 0.8 seconds and stays, so it can be corrected.
 
-### Layouts (prototype-only selector)
+### Network layout
 
-- Tree: every translation is a new node. A child that repeats a word already on its branch (same word and language) is skipped, so a branch never cycles. The typed word's right edge sits at 35% of the view's width, vertically centered, and the tree fans out to the right. When new nodes appear the layout reflows, and nodes move smoothly to their new places.
-- Network: one node per word and language. A translation to a word already shown only adds a line, so back-and-forth translations show up as loops. The layout is force-directed: every pair of nodes pushes apart, every line pulls its two ends toward 150 units apart, and the typed word stays fixed in the middle. Labels sit on a white patch so lines don't run through the letters. A node's depth is the step at which it was first reached.
+The human chose the network over the tree; the tree code was removed (it is in git history, commit f98d75d).
+
+One node per word and language. A translation to a word already shown only adds a line, so back-and-forth translations show up as loops. The layout is force-directed, and the typed word stays fixed in the middle:
+- Every pair of labels pushes apart. The push depends on the gap between the two label boxes (word plus language code, with 6 units of padding), not between their centers, so long words keep their distance too.
+- Every line pulls its two ends toward 150 units apart.
+- Labels that still overlap after a step are moved apart directly, along the axis where they overlap least. The typed word doesn't move, so the other label takes the whole correction.
+
+In a headless test of "light" at depth 3 (64 labels), no two labels overlapped. Labels sit on a white patch so lines don't run through the letters. A node's depth is the step at which it was first reached.
 
 ### Behaviour
 
@@ -51,6 +57,7 @@ All data comes from the English Wiktionary, requested live from the browser thro
 - Typing and scrolling are read from the whole window, so no click is needed first. Enter looks the word up.
 - Nodes appear one at a time, breadth first, as their data arrives.
 - Vertical scroll changes the depth, from 1 to 8; scrolling up adds a level. Requests for deeper levels start when the depth grows.
+- Horizontal scroll changes the seconds between revealed nodes, by 10% per step (0.01 to 2 seconds); scrolling right makes it slower. The prototype's slider shows the same value.
 - The view zooms and pans to fit every visible label, keeping at least 5% of the view's width (and height) between the labels and the edges. It never zooms in past 100%.
 - Typing a new character after a tree or network is shown clears it and starts a new word.
 
@@ -58,4 +65,4 @@ All data comes from the English Wiktionary, requested live from the browser thro
 
 A small footer in the bottom-left corner, on a translucent white background: "Translations: Wiktionary contributors, CC BY-SA 4.0", linking to Wiktionary and to the licence.
 
-Prototype-only controls: layout, the languages to translate into (default `fi de fr`), seconds between revealed nodes, and a readout.
+Prototype-only controls: the languages to translate into (default `fi de fr`), seconds between revealed nodes, and a readout.

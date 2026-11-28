@@ -12,3 +12,11 @@
 - **Clicks.** Decided by the human: swapped from the previous round. Left click places a dot; right click turns automatic adding on or off.
 - **Dot size and maximum density.** Decided by the human: the dot size can't be changed. Vertical scroll changes the maximum density instead, and the view zooms back in when the maximum is raised.
 - **Density measure.** Decided by the human: A (covered share, overlaps counted once) sounds good, because it gives the exper more control. The playtest offers three to compare: current, A, and A+C half and half.
+
+## 2026-11-28 (fourth round)
+
+- **Density measure.** Decided by the human: A+C, with A weighted 75% and C 25%. The selector was removed.
+- **Dots inside the canvas.** Decided by the human: dots are added fully inside the canvas, not cut off by its edges. The agent applied this to automatic adding; a left click still places the dot where the mouse is.
+- **Reset button.** Decided by the human: the same reset button as Unity.
+- **Starting maximum density.** Decided by the human: the fifth dot that doesn't overlap the others starts the zoom-out.
+- **Objective.** Decided by the human: Vantage has no objective on the path.

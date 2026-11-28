@@ -10,3 +10,10 @@
 ## 2026-11-28 (third round)
 
 - **Scenarios replace formulas.** Decided by the human: the formulas kept the dots on screen but moved them too randomly to tell that the formula changed on reset. Three scenarios from the human replace them: one leader and two followers; two leaders growing apart and two followers drifting to one of them; a leader with a queue of ducks. Each scenario says when it starts and how roles are assigned. The agent interpreted the unclear parts (see technical.md); they are asked about.
+
+## 2026-11-28 (fourth round)
+
+- **Follower moves.** Decided by the human: two moves per follower in each cycle, and the follower that moves is picked at random each time. A follower closes 15 to 25% of the distance to the leader, or, with two leaders, to the point it is chasing.
+- **Leader moves.** Decided by the human: 10 to 20% of the diagonal. The direction is randomly offset, by -15° to +15°, from the opposite of the direction toward the center of the followers.
+- **Two leaders.** Decided by the human: the second leader to move moves onto the circle whose radius is the separation. The leaders remember their previous direction and change it by up to 10% either way, unless that would take them too close to the edge; if no direction fits, the leader heads for the middle. When the separation reaches a threshold, the leaders head for the nearest edge and leave the screen. The agent read "10%" as 10% of a full turn and "onto the circle" as the nearest point of the circle around the other leader; both are asked about.
+- **Sliders.** Decided by the human: sliders for the movement numbers in every scenario, including ducks, with a button that copies the settings to the clipboard.
