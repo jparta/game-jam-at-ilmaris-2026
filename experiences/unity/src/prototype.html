@@ -19,8 +19,9 @@
     background: #f1f1f1; border: 1px solid #c8c8c8; padding: 6px 8px; color: #333;
   }
   #prototype-controls .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-  .setting { display: grid; grid-template-columns: 1fr 110px 44px; gap: 6px; align-items: center; margin-top: 3px; }
-  .setting input { width: 110px; }
+  .setting { display: grid; grid-template-columns: 1fr 110px 52px; gap: 6px; align-items: center; margin-top: 3px; }
+  .setting input[type=range] { width: 110px; }
+  .setting input[type=text] { width: 44px; font: inherit; padding: 1px 3px; }
 </style>
 </head>
 <body>
@@ -289,13 +290,20 @@ function buildSettingsSliders() {
   const settings = currentSettings();
   for (const key of Object.keys(settings)) {
     const definition = SETTING_DEFINITIONS[key];
-    const row = document.createElement("label");
+    const row = document.createElement("div");
     row.className = "setting";
     const slider = Object.assign(document.createElement("input"), { type: "range", min: definition.min, max: definition.max, step: definition.step, value: settings[key] });
-    const valueText = document.createElement("span");
-    valueText.textContent = settings[key];
-    slider.addEventListener("input", () => { settings[key] = Number(slider.value); valueText.textContent = slider.value; });
-    row.append(definition.label, slider, valueText);
+    // The value box can be typed into, also beyond the slider's range. Enter or leaving the box applies it.
+    const valueBox = Object.assign(document.createElement("input"), { type: "text", inputMode: "decimal", value: settings[key] });
+    valueBox.setAttribute("aria-label", definition.label);
+    slider.addEventListener("input", () => { settings[key] = Number(slider.value); valueBox.value = slider.value; });
+    valueBox.addEventListener("change", () => {
+      const typed = Number(valueBox.value.replace(",", "."));
+      if (valueBox.value.trim() === "" || !Number.isFinite(typed)) { valueBox.value = settings[key]; return; }
+      settings[key] = typed; slider.value = typed; valueBox.value = typed;
+    });
+    valueBox.addEventListener("keydown", event => { if (event.key === "Enter") valueBox.blur(); });
+    row.append(definition.label, slider, valueBox);
     settingsSliders.append(row);
   }
 }

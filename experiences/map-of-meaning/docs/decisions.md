@@ -23,3 +23,4 @@
 - **Overlapping labels.** Decided by the human: labels must not overlap; the push between nodes depends on the distance between the label boxes, not the node centers.
 - **Seconds per node.** Decided by the human: horizontal scroll changes the seconds per node.
 - **Rate limits.** Decided by the human: enough to pause and retry when the limit is hit.
+- **Rate-limit backoff.** Decided by the human: long pauses are too much; slow down a little instead, by temporarily lengthening the time between requests.

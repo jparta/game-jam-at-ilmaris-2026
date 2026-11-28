@@ -47,12 +47,33 @@ const LANGUAGE_NAMES = {
 const MAXIMUM_TRANSLATIONS_PER_LANGUAGE = 2; // first translation from each of the first two sense tables
 const MAXIMUM_ENGLISH_GLOSSES = 3;
 const MAXIMUM_PARALLEL_REQUESTS = 3;         // Wikimedia asks for 3 or fewer at once
-const MINIMUM_BACKOFF_SECONDS = 5;           // when rate limited without a Retry-After header
+// Request starts are spaced at least this far apart. 350 ms is about 170 requests a minute, under
+// the 200 a minute Wikimedia allows a browser visitor who isn't logged in.
+const NORMAL_REQUEST_INTERVAL_MILLISECONDS = 350;
+// When rate limited, the spacing grows by half, up to this; every answer that isn't rate limited
+// shrinks it by 5% back toward normal.
+const LONGEST_REQUEST_INTERVAL_MILLISECONDS = 2000;
+const MAXIMUM_ATTEMPTS_PER_REQUEST = 4;
 
 const wikitextCache = new Map(); // page title -> Promise<string | null>
 let requestsInFlight = 0;
 const waitingRequests = [];
-let pausedUntilMilliseconds = 0;  // set when Wikimedia answers 429 (too many requests)
+let pausedUntilMilliseconds = 0;  // set when Wikimedia answers 429 with a Retry-After header
+let requestIntervalMilliseconds = NORMAL_REQUEST_INTERVAL_MILLISECONDS;
+let nextRequestStartMilliseconds = 0;
+// Waits for this request's turn: after any Retry-After pause, and at least one interval after the previous start.
+async function waitForRequestTurn() {
+  const startAt = Math.max(Date.now(), pausedUntilMilliseconds, nextRequestStartMilliseconds);
+  nextRequestStartMilliseconds = startAt + requestIntervalMilliseconds;
+  if (startAt > Date.now()) await sleep(startAt - Date.now());
+}
+function slowDownAfterRateLimit(response) {
+  rateLimitedResponseCount++;
+  requestIntervalMilliseconds = Math.min(LONGEST_REQUEST_INTERVAL_MILLISECONDS, requestIntervalMilliseconds * 1.5);
+  // Wikimedia's policy: when the answer says how long to wait (Retry-After, in seconds), wait that long.
+  const retryAfterSeconds = response ? Number(response.headers.get("Retry-After")) : 0;
+  if (retryAfterSeconds > 0) pausedUntilMilliseconds = Math.max(pausedUntilMilliseconds, Date.now() + retryAfterSeconds * 1000);
+}
 let rateLimitedResponseCount = 0;
 const sleep = milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds));
 
@@ -63,22 +84,13 @@ async function fetchWikitext(title) {
     requestsInFlight++;
     try {
       const url = `${WIKTIONARY_API}?action=parse&page=${encodeURIComponent(title)}&prop=wikitext&format=json&formatversion=2&redirects=1&origin=*`;
-      for (let attempt = 0; attempt < 4; attempt++) {
-        const waitMilliseconds = pausedUntilMilliseconds - Date.now();
-        if (waitMilliseconds > 0) await sleep(waitMilliseconds);
+      for (let attempt = 0; attempt < MAXIMUM_ATTEMPTS_PER_REQUEST; attempt++) {
+        await waitForRequestTurn();
         const response = await fetch(url, { headers: { "Api-User-Agent": API_USER_AGENT } });
-        if (response.status === 429 || response.status === 503) {
-          rateLimitedResponseCount++;
-          const retryAfterSeconds = Number(response.headers.get("Retry-After")) || MINIMUM_BACKOFF_SECONDS * 2 ** attempt;
-          pausedUntilMilliseconds = Math.max(pausedUntilMilliseconds, Date.now() + retryAfterSeconds * 1000);
-          continue;
-        }
+        if (response.status === 429 || response.status === 503) { slowDownAfterRateLimit(response); continue; }
         const body = await response.json();
-        if (body.error && body.error.code === "ratelimited") {
-          rateLimitedResponseCount++;
-          pausedUntilMilliseconds = Math.max(pausedUntilMilliseconds, Date.now() + MINIMUM_BACKOFF_SECONDS * 2 ** attempt * 1000);
-          continue;
-        }
+        if (body.error && body.error.code === "ratelimited") { slowDownAfterRateLimit(null); continue; }
+        requestIntervalMilliseconds = Math.max(NORMAL_REQUEST_INTERVAL_MILLISECONDS, requestIntervalMilliseconds * 0.95);
         return body.parse ? body.parse.wikitext : null;
       }
       return null;
@@ -400,6 +412,7 @@ function update(elapsedSeconds) {
   let visibleCount = 0; if (rootNode) forEachVisible(() => visibleCount++);
   readout.textContent = `depth ${depthLimit} (scroll) · ${Number(nodeIntervalInput.value).toFixed(2)} s per node (horizontal scroll) · nodes ${visibleCount} · requests waiting ${requestsInFlight + waitingRequests.length}`
     + (rootNode ? ` · start language ${rootNode.language}` : "")
+    + ` · request spacing ${requestIntervalMilliseconds.toFixed(0)} ms`
     + (rateLimitedResponseCount ? ` · rate limited ${rateLimitedResponseCount}×` : "");
 }
 

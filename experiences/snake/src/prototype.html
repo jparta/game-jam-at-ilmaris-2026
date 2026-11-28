@@ -13,8 +13,9 @@
     background: rgba(241,241,241,0.92); border: 1px solid #c8c8c8; padding: 6px 8px; color: #333;
   }
   #prototype-controls .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-  .setting { display: grid; grid-template-columns: 1fr 110px 44px; gap: 6px; align-items: center; margin-top: 3px; }
-  .setting input { width: 110px; }
+  .setting { display: grid; grid-template-columns: 1fr 110px 52px; gap: 6px; align-items: center; margin-top: 3px; }
+  .setting input[type=range] { width: 110px; }
+  .setting input[type=text] { width: 44px; font: inherit; padding: 1px 3px; }
 </style>
 </head>
 <body>
@@ -90,6 +91,7 @@ const playerTurnInput = {
 let playerCurrentTurnRate = settings.playerBaseTurnRate;
 const secondsNow = () => performance.now() / 1000;
 window.addEventListener("keydown", event => {
+  if (event.target.matches && event.target.matches("input[type=text]")) return; // typing into a settings box
   const input = playerTurnInput[event.key];
   if (!input) return;
   event.preventDefault();
@@ -331,15 +333,21 @@ const copyStatus = document.getElementById("copy-status");
 function buildSettingsSliders() {
   settingsSliders.replaceChildren();
   for (const [key, definition] of Object.entries(SETTING_DEFINITIONS)) {
-    const row = document.createElement("label");
+    const row = document.createElement("div");
     row.className = "setting";
     const slider = Object.assign(document.createElement("input"), { type: "range", min: definition.min, max: definition.max, step: definition.step, value: settings[key] });
-    const valueText = document.createElement("span");
-    valueText.textContent = settings[key];
-    slider.addEventListener("input", () => { settings[key] = Number(slider.value); valueText.textContent = slider.value; });
-    // A slider keeps focus after use, and arrow keys would move it instead of steering the snake.
+    // The value box can be typed into, also beyond the slider's range. Enter or leaving the box applies it.
+    const valueBox = Object.assign(document.createElement("input"), { type: "text", inputMode: "decimal", value: settings[key] });
+    valueBox.setAttribute("aria-label", definition.label);
+    slider.addEventListener("input", () => { settings[key] = Number(slider.value); valueBox.value = slider.value; });
     slider.addEventListener("change", () => slider.blur());
-    row.append(definition.label, slider, valueText);
+    valueBox.addEventListener("change", () => {
+      const typed = Number(valueBox.value.replace(",", "."));
+      if (valueBox.value.trim() === "" || !Number.isFinite(typed)) { valueBox.value = settings[key]; return; }
+      settings[key] = typed; slider.value = typed; valueBox.value = typed;
+    });
+    valueBox.addEventListener("keydown", event => { if (event.key === "Enter") valueBox.blur(); });
+    row.append(definition.label, slider, valueBox);
     settingsSliders.append(row);
   }
 }
