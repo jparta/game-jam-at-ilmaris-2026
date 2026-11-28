@@ -10,8 +10,9 @@ Positions are in CSS pixels. Distances are fractions of the canvas diagonal, so 
 
 A random scenario is picked on page load; the reset button picks a different one at random. Each scenario says how many dots it needs before it starts, whether more dots can be added after that, and which role each dot gets, in the order the dots were added. One move starts every "seconds between moves" (1 second by default).
 
-Shared rules (default values; every number is a slider, separately for each scenario):
+Shared rules. Every number is a slider, separately for each scenario. The defaults are the values the human tuned and pasted on 2026-11-28; the numbers below are the round-four starting values, for reference:
 - A leader's move (one leader, and ducks): a random length between 10% and 20% of the diagonal. The direction is away from the center of its followers (the opposite of the direction toward that center), offset by a random angle between -15° and +15°. If no direction in that range keeps the dot on screen, the leader heads for the middle.
+- Ducks only: the leader moves away from the midpoint between its followers' center and the nearest point on the nearest screen edge, so it turns away from a wall before it is pushed into it. In a headless test with the tuned settings, this made the leader jitter in place away from any wall: the wall point counts as much as the followers' center even when the wall is far, and the nearest edge flips between two edges when the leader is about as far from both. Asked about.
 - A follower's move: it closes a random share, between 15% and 25%, of the distance to its target, with a random direction error of up to 45° either way. A follower within 3% of the diagonal of its target doesn't move.
 - Followers that aren't in a queue: after the leader's move(s), there are 2 follower moves per follower, and each move is made by a randomly picked follower.
 
@@ -22,10 +23,10 @@ Shared rules (default values; every number is a slider, separately for each scen
 | ducks | 3 | yes, each joins the end of the queue | leader, then followers | the leader moves; then each follower in queue order moves toward the dot ahead of it |
 
 Two leaders:
-- Each leader keeps a heading. At the start, the two headings point away from each other. On every move, the heading changes by a random amount of up to 10% of a full turn (36°) either way.
+- Each leader keeps a heading. At the start, both leaders get the same heading: away from the followers' center, as seen from the point between the leaders. (Until 2026-11-28 the headings started pointing away from each other, which made the leaders split up.) On every move, the heading changes by a random amount of up to 10% of a full turn (36°) either way.
 - The first leader to move goes along its new heading. If that would take it too close to an edge, other headings within the same range are tried; if none fits, it heads for the middle.
-- The second leader to move would go along its own new heading; the point it would land on is pulled onto the circle around the first leader whose radius is the separation (the nearest point of that circle). Headings within the range are tried until that point is on screen; if none is, it takes the point of the circle nearest the middle of the screen. Its heading becomes the direction it actually moved.
-- The separation starts at 5% of the diagonal and grows by 1% of the diagonal with every leader move. When it reaches 50%, the leaders stop following these rules: each one heads for its nearest edge, a leader move at a time, and leaves the screen. The followers keep aiming at the leaders, so they gather at the edges.
+- The second leader to move would go along its own new heading; the point it would land on is pulled onto the circle around the first leader whose radius is the separation (the nearest point of that circle). Headings within the range are tried until that point is on screen; if none is, it takes the point of the circle nearest the middle of the screen. It remembers the heading it aimed along, not the direction after the pull onto the circle: the pull is sideways, and remembering it made the two headings drift apart.
+- The separation starts at 5% of the diagonal and grows by 1% of the diagonal with every leader move. When it reaches 50%, the leaders stop following these rules: both head for the same edge, the one nearest the point between them when leaving starts, a leader move at a time, and leave the screen. The followers keep aiming at the leaders, so they gather at the edges.
 - Not tested yet: how the heading rule behaves in corners over long runs. In the screenshots so far, the pull onto the separation circle can make the second leader jump far when the first one moved far.
 
 Weighting by 1 / distance² makes the nearer leader count much more, so as the leaders drift apart, each follower ends up following one of them.

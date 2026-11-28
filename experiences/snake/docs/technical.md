@@ -4,25 +4,25 @@
 
 File: `src/prototype.html`, a single self-contained page using a 2D canvas and no libraries. The rendering approach for the final version is the human's decision; the prototype's choice does not settle it.
 
-The snakes move continuously, by default at 150 pixels per second. A snake's body is a list of points spaced 4 pixels apart, behind the head. Keys are read from the whole window, so no click is needed first. The numbers below are defaults; each is a slider in the settings panel.
+The snakes move continuously, by default at 150 pixels per second at the start of a session, getting faster by 15 pixels per second every minute. A session runs from a start until the player dies; then, after 1.5 seconds, everything starts over: computer snakes and food are cleared, the speed goes back to the start, and the player starts in the center. The defaults include the values the human tuned and pasted on 2026-11-28. A snake's body is a list of points spaced 4 pixels apart, behind the head. Keys are read from the whole window, so no click is needed first. The numbers below are defaults; each is a slider in the settings panel.
 
 ### Rules as implemented
 
 - The snakes wrap around the screen edges.
-- Eight food items are on screen at all times. Eating one adds 30 body points. Eating is the only way to grow.
-- Every snake loses 3 body points per second.
+- Food on screen: 8 with one snake, plus 4 for each additional living snake, rounded. Eaten food is replaced at once while there is less than that; food already on screen stays when snakes die. Eating one adds 30 body points. Eating is the only way to grow.
+- Every snake loses 2 body points per second.
 - A snake starves when it is shorter than 15 body points. Starving is the only way to die.
 - When a snake's head hits its own body, the body is cut at the hit point. The head part keeps its controller (the player stays the player). The part behind the hit point becomes a new computer snake, with its head at the hit point, moving the way the body was moving there.
 - When a snake's head touches another snake's body, that other snake is cut at the touched point, the same way. The snake that cut is not harmed. Heads touching each other, or a head touching the first 6 body points behind another head, do nothing. After cutting, a snake can't cut again for 0.3 seconds, so it passes through the rest of the other snake's width with one cut. A new snake made by a cut can't cut for 0.8 seconds, because its head starts on top of the snake that cut.
 - A part shorter than 15 body points after a cut starves at once (an interpretation, asked about).
 - The two halves of a split ignore each other for 0.8 seconds, because they touch at the cut.
-- Dead snakes fade out over 0.6 seconds. The player respawns in the center 1.5 seconds after dying (prototype only).
+- Dead snakes fade out over 0.6 seconds.
 
 In a 20-second headless test with five extra long computer snakes, cutting happened often: computer snakes head for the same food, so they keep crossing each other.
 
 ### Player steering
 
-Holding left or right turns at 3.2 radians per second. Quick taps turn tighter: every tap in the last second beyond the first adds 35% to the turn rate, up to 3 times the base rate, and the rate eases toward its new value (10 per second). A direction keeps turning for 0.18 seconds after its key is released, so a run of quick taps turns smoothly instead of in jerks.
+Holding left or right turns at 1 radian per second. Quick taps turn tighter: every tap in the last second beyond the first adds 20% to the turn rate, up to 4 times the base rate, and the rate eases toward its new value (10 per second). A direction keeps turning for 0.1 seconds after its key is released, so a run of quick taps turns smoothly instead of in jerks.
 
 ### Computer steering
 

@@ -38,7 +38,7 @@ const HIT_DISTANCE_PIXELS = SNAKE_THICKNESS_PIXELS * 0.8;
 const BODY_POINTS_IGNORED_NEAR_HEAD = Math.ceil((SNAKE_THICKNESS_PIXELS * 2) / BODY_POINT_SPACING_PIXELS);
 const SECONDS_TO_FADE_OUT_DEAD_SNAKE = 0.6;
 const CUTTING_PAUSE_SECONDS = 0.3; // long enough at normal speeds to cross another snake's width
-const SECONDS_BEFORE_PLAYER_RESPAWN = 1.5;
+const SECONDS_BEFORE_RESTART_AFTER_PLAYER_DIES = 1.5;
 const PLAYER_COLOR = "#000000", COMPUTER_COLOR = "#9a9a9a";
 
 // ---------- settings (prototype sliders) ----------
@@ -49,15 +49,17 @@ const PLAYER_COLOR = "#000000", COMPUTER_COLOR = "#9a9a9a";
 // it steers randomly for a moment. This breaks the endless circling around a food item that sits
 // inside its turning circle.
 const SETTING_DEFINITIONS = {
-  snakeSpeedPixelsPerSecond: { label: "snake speed, pixels per second", min: 30, max: 400, step: 5, value: 150 },
-  playerBaseTurnRate: { label: "player turn rate, radians per second", min: 0.5, max: 8, step: 0.1, value: 3.2 },
-  extraTurnRatePerTap: { label: "extra turn rate per quick tap", min: 0, max: 1, step: 0.01, value: 0.35 },
-  maximumTurnRateMultiplier: { label: "most turn rate from tapping, ×", min: 1, max: 5, step: 0.1, value: 3 },
-  turningContinuesAfterReleaseSeconds: { label: "turning continues after release, s", min: 0, max: 0.5, step: 0.01, value: 0.18 },
+  snakeSpeedPixelsPerSecond: { label: "snake speed at the start, pixels per second", min: 30, max: 400, step: 5, value: 150 },
+  playerBaseTurnRate: { label: "player turn rate, radians per second", min: 0.5, max: 8, step: 0.1, value: 1 },
+  extraTurnRatePerTap: { label: "extra turn rate per quick tap", min: 0, max: 1, step: 0.01, value: 0.2 },
+  maximumTurnRateMultiplier: { label: "most turn rate from tapping, ×", min: 1, max: 5, step: 0.1, value: 4 },
+  turningContinuesAfterReleaseSeconds: { label: "turning continues after release, s", min: 0, max: 0.5, step: 0.01, value: 0.1 },
   turnRateSmoothingPerSecond: { label: "turn rate smoothing, per second", min: 1, max: 30, step: 1, value: 10 },
-  foodOnScreen: { label: "food on screen", min: 1, max: 60, step: 1, value: 8 },
+  foodOnScreen: { label: "food on screen with one snake", min: 1, max: 60, step: 1, value: 8 },
+  extraFoodPerAdditionalSnake: { label: "extra food per additional snake", min: 0, max: 20, step: 0.5, value: 4 },
+  speedGainPerMinute: { label: "speed gain per minute of a session, pixels per second", min: 0, max: 200, step: 1, value: 15 },
   bodyPointsGainedPerFood: { label: "length gained per food (body points)", min: 1, max: 100, step: 1, value: 30 },
-  shrinkBodyPointsPerSecond: { label: "shrinking, body points per second", min: 0, max: 20, step: 0.5, value: 3 },
+  shrinkBodyPointsPerSecond: { label: "shrinking, body points per second", min: 0, max: 20, step: 0.5, value: 2 },
   minimumLivingBodyPointCount: { label: "starves below (body points)", min: 2, max: 60, step: 1, value: 15 },
   computerBaseTurnRate: { label: "computer turn rate, radians per second", min: 0.5, max: 8, step: 0.1, value: 2.5 },
   computerRandomSteeringSeconds: { label: "computer random steering after a full round, s", min: 0, max: 2, step: 0.05, value: 0.25 },
@@ -150,7 +152,10 @@ function createSnake(headX, headY, headingRadians, bodyPoints, controlledBy) {
 }
 let snakes = [];
 let foods = [];
-let secondsUntilPlayerRespawn = null;
+let secondsUntilRestart = null;
+// A session runs from a (re)start until the player dies. All snakes speed up during it.
+let sessionSeconds = 0;
+const currentSnakeSpeed = () => settings.snakeSpeedPixelsPerSecond + settings.speedGainPerMinute * sessionSeconds / 60;
 const playerSnake = () => snakes.find(snake => snake.controlledBy === "player" && snake.deadForSeconds === null);
 
 function spawnPlayer() {
@@ -160,7 +165,11 @@ function spawnPlayer() {
   snakes.push(createSnake(startX, startY, 0, bodyPoints, "player"));
 }
 function addFood() { foods.push({ x: Math.random() * viewWidth, y: Math.random() * viewHeight }); }
-spawnPlayer();
+function restartSession() {
+  snakes = []; foods = []; secondsUntilRestart = null; sessionSeconds = 0;
+  spawnPlayer();
+}
+restartSession();
 
 function killSnake(snake) { if (snake.deadForSeconds === null) snake.deadForSeconds = 0; }
 
@@ -221,7 +230,7 @@ function steerComputer(snake, elapsedSeconds) {
 }
 
 function moveSnake(snake, elapsedSeconds) {
-  const step = settings.snakeSpeedPixelsPerSecond * elapsedSeconds;
+  const step = currentSnakeSpeed() * elapsedSeconds;
   snake.headX = wrapCoordinate(snake.headX + Math.cos(snake.headingRadians) * step, viewWidth);
   snake.headY = wrapCoordinate(snake.headY + Math.sin(snake.headingRadians) * step, viewHeight);
   snake.distanceSinceLastBodyPoint += step;
@@ -283,8 +292,12 @@ function splitSnakeAt(snake, hitIndex) {
 }
 
 function update(elapsedSeconds) {
-  while (foods.length < settings.foodOnScreen) addFood();
-  if (foods.length > settings.foodOnScreen) foods.length = settings.foodOnScreen;
+  sessionSeconds += elapsedSeconds;
+  // More snakes, more food. Food already on screen stays when snakes die; it just isn't replaced
+  // until the count drops below the target.
+  const livingSnakeCount = snakes.filter(snake => snake.deadForSeconds === null).length;
+  const targetFoodCount = Math.round(settings.foodOnScreen + settings.extraFoodPerAdditionalSnake * Math.max(0, livingSnakeCount - 1));
+  while (foods.length < targetFoodCount) addFood();
   const livingSnakes = snakes.filter(snake => snake.deadForSeconds === null);
   for (const snake of livingSnakes) {
     if (snake.controlledBy === "player") steerPlayer(snake, elapsedSeconds); else steerComputer(snake, elapsedSeconds);
@@ -304,12 +317,13 @@ function update(elapsedSeconds) {
   snakes = snakes.filter(snake => snake.deadForSeconds === null || snake.deadForSeconds < SECONDS_TO_FADE_OUT_DEAD_SNAKE);
 
   if (!playerSnake()) {
-    if (secondsUntilPlayerRespawn === null) secondsUntilPlayerRespawn = SECONDS_BEFORE_PLAYER_RESPAWN;
-    secondsUntilPlayerRespawn -= elapsedSeconds;
-    if (secondsUntilPlayerRespawn <= 0) { secondsUntilPlayerRespawn = null; spawnPlayer(); }
+    // The player died: after a moment, everything starts over (computer snakes, food, speed).
+    if (secondsUntilRestart === null) secondsUntilRestart = SECONDS_BEFORE_RESTART_AFTER_PLAYER_DIES;
+    secondsUntilRestart -= elapsedSeconds;
+    if (secondsUntilRestart <= 0) restartSession();
   }
   const player = playerSnake();
-  readout.textContent = `player length ${player ? player.bodyPoints.length : "dead"} · turn rate ×${(playerCurrentTurnRate / settings.playerBaseTurnRate).toFixed(2)} · computer snakes ${snakes.filter(s => s.controlledBy === "computer" && s.deadForSeconds === null).length}`;
+  readout.textContent = `player length ${player ? player.bodyPoints.length : "dead"} · turn rate ×${(playerCurrentTurnRate / settings.playerBaseTurnRate).toFixed(2)} · computer snakes ${snakes.filter(s => s.controlledBy === "computer" && s.deadForSeconds === null).length} · speed ${currentSnakeSpeed().toFixed(0)} px/s · food ${foods.length}`;
 }
 
 // ---------- drawing ----------

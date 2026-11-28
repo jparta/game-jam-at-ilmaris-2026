@@ -22,3 +22,10 @@
 - **Sliders.** Decided by the human: steering is too aggressive and there is too little food; sliders for the numbers, with a button that copies the settings.
 - **Settings text boxes.** Decided by the human: the value next to each slider is a text box.
 - **Pasting and keeping settings.** Decided by the human: settings can be pasted, and they don't reset when the experience resets. The agent keeps them in localStorage, so they survive page reloads too.
+
+## 2026-11-28 (fifth round)
+
+- **Tuned settings.** Decided by the human: the pasted settings are the new defaults.
+- **Restart.** Decided by the human: the game resets completely when the player dies.
+- **Food.** Decided by the human: more snakes, more food. The agent made it 8 with one snake plus 4 per additional snake, both sliders.
+- **Speed.** Decided by the human: the snakes speed up for the whole duration of each session. The agent made it linear, 15 pixels per second faster every minute, a slider.

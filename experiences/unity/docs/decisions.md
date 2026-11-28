@@ -19,3 +19,9 @@
 - **Sliders.** Decided by the human: sliders for the movement numbers in every scenario, including ducks, with a button that copies the settings to the clipboard.
 - **Settings text boxes.** Decided by the human: the value next to each slider is a text box.
 - **Pasting and keeping settings.** Decided by the human: settings can be pasted, and they don't reset when the experience resets. The agent keeps them in localStorage, so they survive page reloads too.
+
+## 2026-11-28 (fifth round)
+
+- **Tuned settings.** Decided by the human: the settings pasted for all three scenarios are the new defaults.
+- **Two leaders go the same way.** Decided by the human: the leaders should go approximately in the same direction. The agent found two causes of them splitting up: their headings started pointing away from each other, and the second leader remembered the sideways pull onto the separation circle as its heading. Both now start with the same heading, and the pull is not remembered. The agent also made both leaders leave through the same edge, the one nearest the point between them.
+- **Ducks avoid walls.** Decided by the human: the ducks' leader moves away from the center of the nearest wall point and the followers. The agent read this as the midpoint between the followers' center and the nearest point on the nearest edge; asked about, because it makes the leader jitter.

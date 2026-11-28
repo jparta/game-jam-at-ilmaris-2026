@@ -59,7 +59,8 @@ In a headless test of "light" at depth 3 (64 labels), no two labels overlapped. 
 - Vertical scroll changes the depth, from 1 to 8; scrolling up adds a level. Requests for deeper levels start when the depth grows.
 - Horizontal scroll changes the seconds between revealed nodes, by 10% per step (0.01 to 2 seconds); scrolling right makes it slower. The prototype's slider shows the same value.
 - The view zooms and pans to fit every visible label, keeping at least 5% of the view's width (and height) between the labels and the edges. It never zooms in past 100%.
-- Typing a new character after a tree or network is shown clears it and starts a new word.
+- Typing a new character after a network is shown clears it and starts a new word.
+- While typing, the word's right edge is at the world origin; in the network, the typed word's center is. When the network starts, the camera moves by half the word's width, so the word stays where it was on screen. Before 2026-11-28 the word jumped sideways, which with "Garfield" was the only thing that happened: its page has a translation table, but with no Finnish, German or French entries, so the network has no other nodes. What should happen then is asked about.
 
 ### Credit
 

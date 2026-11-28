@@ -284,6 +284,9 @@ async function startWithTypedWord() {
   revealQueue = []; networkNodesByKey = new Map(); networkEdges = [];
   rootNode = createNode(word, language, null);
   rootNode.revealed = true;
+  // While typing, the word's right edge is at the origin; in the network its center is. Moving the
+  // camera by half the word's width keeps the word where it was on screen, instead of jumping.
+  cameraCenterX += rootNode.halfBoxWidth - LABEL_BOX_PADDING;
   networkNodesByKey.set(nodeKey(word, language), rootNode);
   requestChildren(rootNode);
 }

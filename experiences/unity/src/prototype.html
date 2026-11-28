@@ -61,21 +61,22 @@ const SETTING_DEFINITIONS = {
   followerArrivalDistance: { label: "follower stops within (of diagonal)", min: 0, max: 0.2, step: 0.005 },
   separationStart: { label: "leader separation at start (of diagonal)", min: 0, max: 0.5, step: 0.005 },
   separationGrowthPerLeaderMove: { label: "separation growth per leader move", min: 0, max: 0.1, step: 0.001 },
-  separationExitThreshold: { label: "leaders leave at separation", min: 0.05, max: 1.2, step: 0.01 },
+  separationExitThreshold: { label: "leaders leave at separation", min: 0.01, max: 1.2, step: 0.01 },
 };
+// Defaults: the values the human tuned and pasted on 2026-11-28.
 const DEFAULT_SETTINGS_BY_SCENARIO = {
   leaderAndTwoFollowers: {
-    secondsBetweenMoves: 1, leaderMoveMinimum: 0.10, leaderMoveMaximum: 0.20, leaderAngleOffsetDegrees: 15,
-    followerMovesPerFollower: 2, followerCloseMinimum: 0.15, followerCloseMaximum: 0.25, followerAngleErrorDegrees: 45, followerArrivalDistance: 0.03,
+    secondsBetweenMoves: 0.5, leaderMoveMinimum: 0.03, leaderMoveMaximum: 0.06, leaderAngleOffsetDegrees: 10,
+    followerMovesPerFollower: 2, followerCloseMinimum: 0.1, followerCloseMaximum: 0.25, followerAngleErrorDegrees: 25, followerArrivalDistance: 0.03,
   },
   twoLeadersTwoFollowers: {
-    secondsBetweenMoves: 1, leaderMoveMinimum: 0.10, leaderMoveMaximum: 0.20, leaderHeadingChangeShareOfTurn: 0.10,
-    followerMovesPerFollower: 2, followerCloseMinimum: 0.15, followerCloseMaximum: 0.25, followerAngleErrorDegrees: 45, followerArrivalDistance: 0.03,
-    separationStart: 0.05, separationGrowthPerLeaderMove: 0.01, separationExitThreshold: 0.5,
+    secondsBetweenMoves: 0.5, leaderMoveMinimum: 0.03, leaderMoveMaximum: 0.06, leaderHeadingChangeShareOfTurn: 0.1,
+    followerMovesPerFollower: 2, followerCloseMinimum: 0.1, followerCloseMaximum: 0.25, followerAngleErrorDegrees: 25, followerArrivalDistance: 0.03,
+    separationStart: 0.01, separationGrowthPerLeaderMove: 0.01, separationExitThreshold: 0.06,
   },
   ducks: {
-    secondsBetweenMoves: 1, leaderMoveMinimum: 0.10, leaderMoveMaximum: 0.20, leaderAngleOffsetDegrees: 15,
-    followerCloseMinimum: 0.15, followerCloseMaximum: 0.25, followerAngleErrorDegrees: 45, followerArrivalDistance: 0.03,
+    secondsBetweenMoves: 0.02, leaderMoveMinimum: 0.02, leaderMoveMaximum: 0.04, leaderAngleOffsetDegrees: 5,
+    followerCloseMinimum: 0.15, followerCloseMaximum: 0.3, followerAngleErrorDegrees: 30, followerArrivalDistance: 0.02,
   },
 };
 
@@ -146,6 +147,19 @@ function leaderMoveAwayFromFollowers(leader, followers, settings) {
   return moveWithinSpread(leader, awayAngle, degreesToRadians(settings.leaderAngleOffsetDegrees), leaderMoveLength(settings));
 }
 
+// Ducks: the leader moves away from the midpoint between its followers' center and the nearest
+// point on the nearest screen edge, so it turns away from a wall before it gets pushed into it.
+function nearestEdgePoint(point) {
+  const distances = [point.x, viewWidth - point.x, point.y, viewHeight - point.y];
+  const nearest = distances.indexOf(Math.min(...distances));
+  return [{ x: 0, y: point.y }, { x: viewWidth, y: point.y }, { x: point.x, y: 0 }, { x: point.x, y: viewHeight }][nearest];
+}
+function leaderMoveAwayFromFollowersAndWall(leader, followers, settings) {
+  const followersCenter = centerOf(followers), wallPoint = nearestEdgePoint(leader);
+  const escapedPoint = { x: (followersCenter.x + wallPoint.x) / 2, y: (followersCenter.y + wallPoint.y) / 2 };
+  return moveWithinSpread(leader, angleFromTo(escapedPoint, leader), degreesToRadians(settings.leaderAngleOffsetDegrees), leaderMoveLength(settings));
+}
+
 // A follower's move: it closes a random share of the distance to its target, with a direction
 // error. It doesn't move when it's already within the arrival distance.
 function followerMoveTarget(dot, target, settings) {
@@ -193,8 +207,10 @@ const SCENARIOS = {
     nextMoves(dots, state, settings) {
       const leaders = dots.slice(0, 2), followers = dots.slice(2);
       if (!state.headings) {
-        // The leaders start heading away from each other.
-        state.headings = [angleFromTo(leaders[1], leaders[0]), angleFromTo(leaders[0], leaders[1])];
+        // Both leaders start with the same heading: away from the followers' center, as seen from
+        // the point between the leaders.
+        const sharedHeading = angleFromTo(centerOf(followers), centerOf(leaders));
+        state.headings = [sharedHeading, sharedHeading];
       }
       const step = cycleStep(state, followers.length, 2, settings);
       if (step === 0 || step === 1) {
@@ -206,16 +222,21 @@ const SCENARIOS = {
         const separation = (settings.separationStart + settings.separationGrowthPerLeaderMove * state.leaderMoveCount) * diagonal();
         if (state.leaving || separation >= settings.separationExitThreshold * diagonal()) {
           state.leaving = true;
-          return [{ dot: mover, ...pointAt(mover, nearestEdgeAngle(mover), length) }];
+          // Both leave through the same edge: the one nearest the point between them.
+          if (state.leavingAngle === undefined) state.leavingAngle = nearestEdgeAngle(centerOf(leaders));
+          return [{ dot: mover, ...pointAt(mover, state.leavingAngle, length) }];
         }
         const spread = settings.leaderHeadingChangeShareOfTurn * 2 * Math.PI;
         let target;
         if (step === 0) {
           target = moveWithinSpread(mover, state.headings[moverIndex], spread, length);
+          state.headings[moverIndex] = target.angle;
         } else {
           target = moveOntoSeparationCircle(mover, other, state.headings[moverIndex], spread, length, separation);
+          // The heading it aimed along is remembered, not the direction after the pull onto the
+          // circle: that pull is sideways, and remembering it made the two headings drift apart.
+          if (target.angle !== undefined) state.headings[moverIndex] = target.angle;
         }
-        if (distanceBetween(mover, target) > 1) state.headings[moverIndex] = angleFromTo(mover, target);
         return [{ dot: mover, x: target.x, y: target.y }];
       }
       const follower = pickRandom(followers);
@@ -236,7 +257,7 @@ const SCENARIOS = {
     createState: () => ({ step: 0 }),
     nextMoves(dots, state, settings) {
       const step = state.step++ % dots.length;
-      if (step === 0) return [{ dot: dots[0], ...leaderMoveAwayFromFollowers(dots[0], dots.slice(1), settings) }];
+      if (step === 0) return [{ dot: dots[0], ...leaderMoveAwayFromFollowersAndWall(dots[0], dots.slice(1), settings) }];
       const target = followerMoveTarget(dots[step], dots[step - 1], settings);
       return target ? [{ dot: dots[step], ...target }] : [];
     },
@@ -248,13 +269,11 @@ const SCENARIOS = {
 // It tries headings within the spread until the landing point is on screen; if none is, it takes
 // the point on the circle nearest the middle of the screen.
 function moveOntoSeparationCircle(mover, other, heading, spread, length, separation) {
-  const ontoCircle = point => {
-    const angle = angleFromTo(other, point);
-    return pointAt(other, angle, separation);
-  };
+  const ontoCircle = point => pointAt(other, angleFromTo(other, point), separation);
   for (let attempt = 0; attempt < 40; attempt++) {
-    const target = ontoCircle(pointAt(mover, heading + randomBetween(-1, 1) * spread, length));
-    if (isInside(target)) return target;
+    const angle = heading + randomBetween(-1, 1) * spread;
+    const target = ontoCircle(pointAt(mover, angle, length));
+    if (isInside(target)) return { ...target, angle };
   }
   return clampInside(ontoCircle(middle()));
 }
