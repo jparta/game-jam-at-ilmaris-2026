@@ -18,7 +18,7 @@
   .experience-square.named:hover .experience-name { opacity: 1; }
   /* The opened experience grows out of its square to fill the screen. */
   #experience-frame-holder {
-    position: fixed; background: #ffffff; overflow: hidden; display: none;
+    position: fixed; z-index: 1; background: #ffffff; overflow: hidden; display: none;
     transition: left 0.6s ease-in-out, top 0.6s ease-in-out, width 0.6s ease-in-out, height 0.6s ease-in-out;
   }
   #experience-frame-holder iframe { width: 100vw; height: 100vh; border: 0; display: block; }
