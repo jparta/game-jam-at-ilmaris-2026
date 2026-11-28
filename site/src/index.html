@@ -89,6 +89,10 @@ function openExperience(experience, square) {
   frameHolder.style.transition = "";
   placeHolderOver({ left: 0, top: 0, width: innerWidth, height: innerHeight });
   frame.addEventListener("load", () => {
+    // The prototypes' own settings and readouts are for playtesting only: hidden here.
+    const hidePrototypeControls = frame.contentDocument.createElement("style");
+    hidePrototypeControls.textContent = "#prototype-controls { display: none !important; }";
+    frame.contentDocument.head.append(hidePrototypeControls);
     // Keys go to the experience without a click first. Esc inside it comes back here; the pages
     // share this site's origin, so the site can listen inside the iframe directly.
     frame.contentWindow.focus();
