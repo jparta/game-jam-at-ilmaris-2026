@@ -35,3 +35,4 @@
 - **Reset button.** Decided by the human: every experience has the reset button, with the same fade.
 - **Cutting and starving.** Decided by the human: as built. A head touching another snake's body cuts that snake; a piece shorter than the starving length dies at once, counted as starving.
 - **Tuned settings, second time.** Decided by the human: the settings pasted on 2026-11-29 are the new defaults (start speed 300 px/s, speed gain 200 px/s per minute, 11 food plus 8 per additional snake, 44 points per food, shrinking 5 per second, turn rate 0.7 with +66% per quick tap up to ×4, turning continues 0.32 s after release).
+- **No storing settings in the browser.** Decided by the human: a reload resets the settings.

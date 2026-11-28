@@ -40,3 +40,5 @@
 - **Ducks timing.** Decided by the human: the seconds per move depend on the number of followers. The agent made the cycle time fixed (a slider), divided among the dots.
 - **Ducks' leader moves quite randomly.** Reported by the human. The likely cause is the wall rule (a far wall counts as much as the followers); asked about.
 - **Ducks' wall weighted by nearness.** Decided by the human: the wall counts by how near it is. The agent weighted both the wall point and the followers' center by 1 / distance, with a wall weight slider.
+- **No storing settings in the browser.** Decided by the human: a reload resets the settings.
+- **Ducks: zigzag and corners.** Decided by the human: the leader doesn't change direction too much from its previous move in most cases, and in a corner the ducklings count less. The agent limited the turn to 20° per move, let the leader slide along walls instead of heading for the middle, and scaled the ducklings' weight down within 15% of the diagonal from a corner; all are sliders.

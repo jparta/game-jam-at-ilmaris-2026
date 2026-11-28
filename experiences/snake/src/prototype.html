@@ -85,24 +85,16 @@ async function readPastedText() {
   try { return await navigator.clipboard.readText(); } catch {}
   return window.prompt("Paste settings (JSON):") || "";
 }
-// Settings are kept in this browser (localStorage), so they survive resets and page reloads.
-// Prototype tooling only. Failing storage (private windows) just means defaults on every load.
-function loadStoredSettings(storageKey) {
-  try { return JSON.parse(localStorage.getItem(storageKey)) || null; } catch { return null; }
-}
-function storeSettings(storageKey, value) {
-  try { localStorage.setItem(storageKey, JSON.stringify(value)); } catch {}
-}
 // Keeps only known keys with numeric values.
 function knownNumericSettings(source, allowedKeys) {
   const result = {};
   for (const key of allowedKeys) if (source && typeof source[key] === "number" && Number.isFinite(source[key])) result[key] = source[key];
   return result;
 }
-const SETTINGS_STORAGE_KEY = "snake-prototype-settings";
-// Defaults, overridden by stored values for the same keys.
-let settings = { ...settingDefaults(), ...knownNumericSettings(loadStoredSettings(SETTINGS_STORAGE_KEY), Object.keys(SETTING_DEFINITIONS)) };
-const storeAllSettings = () => storeSettings(SETTINGS_STORAGE_KEY, settings);
+// Settings live only in this page: a reload starts from the defaults (decided by the human).
+// Earlier versions kept them in localStorage; that stored copy is removed.
+try { localStorage.removeItem("snake-prototype-settings"); } catch {}
+let settings = settingDefaults();
 
 const canvas = document.getElementById("canvas");
 const context = canvas.getContext("2d");
@@ -395,12 +387,12 @@ function buildSettingsSliders() {
     // The value box can be typed into, also beyond the slider's range. Enter or leaving the box applies it.
     const valueBox = Object.assign(document.createElement("input"), { type: "text", inputMode: "decimal", value: settings[key] });
     valueBox.setAttribute("aria-label", definition.label);
-    slider.addEventListener("input", () => { settings[key] = Number(slider.value); valueBox.value = slider.value; storeAllSettings(); });
+    slider.addEventListener("input", () => { settings[key] = Number(slider.value); valueBox.value = slider.value; });
     slider.addEventListener("change", () => slider.blur());
     valueBox.addEventListener("change", () => {
       const typed = Number(valueBox.value.replace(",", "."));
       if (valueBox.value.trim() === "" || !Number.isFinite(typed)) { valueBox.value = settings[key]; return; }
-      settings[key] = typed; slider.value = typed; valueBox.value = typed; storeAllSettings();
+      settings[key] = typed; slider.value = typed; valueBox.value = typed;
     });
     valueBox.addEventListener("keydown", event => { if (event.key === "Enter") valueBox.blur(); });
     row.append(definition.label, slider, valueBox);
@@ -419,14 +411,14 @@ document.getElementById("copy-settings-button").addEventListener("click", async 
   copyStatus.textContent = (await copyText(JSON.stringify({ experience: "snake", settings }, null, 2))) ? "copied" : "copy failed";
   setTimeout(() => (copyStatus.textContent = ""), 1500);
 });
-document.getElementById("default-settings-button").addEventListener("click", event => { event.currentTarget.blur(); settings = settingDefaults(); storeAllSettings(); buildSettingsSliders(); });
+document.getElementById("default-settings-button").addEventListener("click", event => { event.currentTarget.blur(); settings = settingDefaults(); buildSettingsSliders(); });
 // Unknown keys in pasted settings are ignored.
 document.getElementById("paste-settings-button").addEventListener("click", async event => {
   event.currentTarget.blur();
   let pasted;
   try { pasted = JSON.parse(await readPastedText()); } catch { pasted = null; }
   const values = knownNumericSettings(pasted && (pasted.settings || pasted), Object.keys(SETTING_DEFINITIONS));
-  if (Object.keys(values).length) { Object.assign(settings, values); storeAllSettings(); buildSettingsSliders(); }
+  if (Object.keys(values).length) { Object.assign(settings, values); buildSettingsSliders(); }
   copyStatus.textContent = Object.keys(values).length ? `pasted ${Object.keys(values).length}` : "nothing to paste";
   setTimeout(() => (copyStatus.textContent = ""), 1500);
 });

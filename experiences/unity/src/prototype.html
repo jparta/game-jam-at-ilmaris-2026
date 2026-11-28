@@ -52,6 +52,8 @@ const SETTING_DEFINITIONS = {
   secondsBetweenMoves: { label: "seconds between moves", min: 0.01, max: 3, step: 0.01 },
   secondsPerCycle: { label: "seconds per cycle (all ducks move once)", min: 0.02, max: 10, step: 0.01 },
   wallWeight: { label: "wall weight (× nearness)", min: 0, max: 5, step: 0.05 },
+  leaderMaximumTurnDegrees: { label: "leader turns at most, degrees per move", min: 0, max: 180, step: 1 },
+  cornerDistance: { label: "corner: ducklings count less within (of diagonal)", min: 0, max: 0.5, step: 0.005 },
   leaderMoveMinimum: { label: "leader move, shortest (of diagonal)", min: 0, max: 0.5, step: 0.005 },
   leaderMoveMaximum: { label: "leader move, longest (of diagonal)", min: 0, max: 0.5, step: 0.005 },
   leaderAngleOffsetDegrees: { label: "leader direction offset, ± degrees", min: 0, max: 180, step: 1 },
@@ -83,7 +85,7 @@ const DEFAULT_SETTINGS_BY_SCENARIO = {
     // A cycle is the leader's move plus one move per duck, so the time between moves is the cycle
     // time divided by the number of dots: adding ducks doesn't slow the leader down. 0.12 s per
     // cycle matches the human's tuned 0.02 s per move with 6 dots.
-    secondsPerCycle: 0.12, wallWeight: 1, leaderMoveMinimum: 0.02, leaderMoveMaximum: 0.04, leaderAngleOffsetDegrees: 5,
+    secondsPerCycle: 0.12, wallWeight: 1, leaderMaximumTurnDegrees: 20, cornerDistance: 0.15, leaderMoveMinimum: 0.02, leaderMoveMaximum: 0.04, leaderAngleOffsetDegrees: 5,
     followerCloseMinimum: 0.15, followerCloseMaximum: 0.3, followerAngleErrorDegrees: 30, followerArrivalDistance: 0.02,
   },
 };
@@ -94,28 +96,16 @@ async function readPastedText() {
   try { return await navigator.clipboard.readText(); } catch {}
   return window.prompt("Paste settings (JSON):") || "";
 }
-// Settings are kept in this browser (localStorage), so they survive resets and page reloads.
-// Prototype tooling only. Failing storage (private windows) just means defaults on every load.
-function loadStoredSettings(storageKey) {
-  try { return JSON.parse(localStorage.getItem(storageKey)) || null; } catch { return null; }
-}
-function storeSettings(storageKey, value) {
-  try { localStorage.setItem(storageKey, JSON.stringify(value)); } catch {}
-}
 // Keeps only known keys with numeric values.
 function knownNumericSettings(source, allowedKeys) {
   const result = {};
   for (const key of allowedKeys) if (source && typeof source[key] === "number" && Number.isFinite(source[key])) result[key] = source[key];
   return result;
 }
-const SETTINGS_STORAGE_KEY = "unity-prototype-settings";
-// Defaults, overridden by stored values for the same keys.
+// Settings live only in this page: a reload starts from the defaults (decided by the human).
+// Earlier versions kept them in localStorage; that stored copy is removed.
+try { localStorage.removeItem("unity-prototype-settings"); } catch {}
 const settingsByScenario = JSON.parse(JSON.stringify(DEFAULT_SETTINGS_BY_SCENARIO));
-const storedSettingsByScenario = loadStoredSettings(SETTINGS_STORAGE_KEY) || {};
-for (const name of Object.keys(settingsByScenario)) {
-  Object.assign(settingsByScenario[name], knownNumericSettings(storedSettingsByScenario[name], Object.keys(settingsByScenario[name])));
-}
-const storeAllSettings = () => storeSettings(SETTINGS_STORAGE_KEY, settingsByScenario);
 
 // ---------- geometry helpers ----------
 let viewWidth = 0, viewHeight = 0;
@@ -162,18 +152,54 @@ function nearestEdgePoint(point) {
   const nearest = distances.indexOf(Math.min(...distances));
   return [{ x: 0, y: point.y }, { x: viewWidth, y: point.y }, { x: point.x, y: 0 }, { x: point.x, y: viewHeight }][nearest];
 }
-function leaderMoveAwayFromFollowersAndWall(leader, followers, settings) {
+// Distance from a point to the nearest corner of the screen.
+function distanceToNearestCorner(point) {
+  return Math.hypot(Math.min(point.x, viewWidth - point.x), Math.min(point.y, viewHeight - point.y));
+}
+// The ducks' leader keeps a heading. Each move it turns toward the escape direction, but by at most
+// the maximum turn, so it doesn't zigzag. Near a corner, the ducklings count less (linearly down to
+// nothing at the corner itself), so the walls lead it out instead of the ducklings pushing it in.
+function leaderMoveAwayFromFollowersAndWall(leader, followers, settings, state) {
   const followersCenter = centerOf(followers), wallPoint = nearestEdgePoint(leader);
+  const cornerDistance = settings.cornerDistance * diagonal();
+  const cornerFactor = cornerDistance > 0 ? Math.min(1, distanceToNearestCorner(leader) / cornerDistance) : 1;
   // Weighted by nearness (1 / distance), so a far wall barely counts and the followers right
   // behind count most. The wall weight slider scales the wall's share.
-  const followersWeight = 1 / Math.max(1, distanceBetween(leader, followersCenter));
+  const followersWeight = cornerFactor / Math.max(1, distanceBetween(leader, followersCenter));
   const wallWeight = settings.wallWeight / Math.max(1, distanceBetween(leader, wallPoint));
   const weightSum = followersWeight + wallWeight;
-  const escapedPoint = {
+  const escapedPoint = weightSum > 0 ? {
     x: (followersCenter.x * followersWeight + wallPoint.x * wallWeight) / weightSum,
     y: (followersCenter.y * followersWeight + wallPoint.y * wallWeight) / weightSum,
-  };
-  return moveWithinSpread(leader, angleFromTo(escapedPoint, leader), degreesToRadians(settings.leaderAngleOffsetDegrees), leaderMoveLength(settings));
+  } : followersCenter;
+  const escapeAngle = angleFromTo(escapedPoint, leader);
+  if (state.leaderHeading === undefined) state.leaderHeading = escapeAngle;
+  const maximumTurn = degreesToRadians(settings.leaderMaximumTurnDegrees);
+  const turn = Math.max(-maximumTurn, Math.min(maximumTurn, Math.atan2(Math.sin(escapeAngle - state.leaderHeading), Math.cos(escapeAngle - state.leaderHeading))));
+  const wantedAngle = state.leaderHeading + turn;
+  const length = leaderMoveLength(settings);
+  const spread = degreesToRadians(settings.leaderAngleOffsetDegrees);
+  // Usually the wanted direction (with its small random offset) stays on screen. If not, the
+  // leader takes the direction nearest the wanted one that does, so it slides along the wall.
+  let target = null;
+  for (let attempt = 0; attempt < 20 && !target; attempt++) {
+    const angle = wantedAngle + randomBetween(-1, 1) * spread;
+    const end = pointAt(leader, angle, length);
+    if (isInside(end)) target = { ...end, angle };
+  }
+  for (let degrees = 10; degrees <= 180 && !target; degrees += 10) {
+    for (const side of [1, -1]) {
+      const angle = wantedAngle + side * degreesToRadians(degrees);
+      const end = pointAt(leader, angle, length);
+      if (isInside(end)) { target = { ...end, angle }; break; }
+    }
+  }
+  if (!target) {
+    const angle = angleFromTo(leader, middle());
+    target = { ...clampInside(pointAt(leader, angle, Math.min(length, distanceBetween(leader, middle())))), angle };
+  }
+  state.leaderHeading = target.angle;
+  return target;
 }
 
 // A follower's move: it closes a random share of the distance to its target, with a direction
@@ -304,7 +330,7 @@ const SCENARIOS = {
     createState: () => ({ step: 0 }),
     nextMoves(dots, state, settings) {
       const step = state.step++ % dots.length;
-      if (step === 0) return [{ dot: dots[0], ...leaderMoveAwayFromFollowersAndWall(dots[0], dots.slice(1), settings) }];
+      if (step === 0) return [{ dot: dots[0], ...leaderMoveAwayFromFollowersAndWall(dots[0], dots.slice(1), settings, state) }];
       const target = followerMoveTarget(dots[step], dots[step - 1], settings);
       return target ? [{ dot: dots[step], ...target }] : [];
     },
@@ -399,11 +425,11 @@ function buildSettingsSliders() {
     // The value box can be typed into, also beyond the slider's range. Enter or leaving the box applies it.
     const valueBox = Object.assign(document.createElement("input"), { type: "text", inputMode: "decimal", value: settings[key] });
     valueBox.setAttribute("aria-label", definition.label);
-    slider.addEventListener("input", () => { settings[key] = Number(slider.value); valueBox.value = slider.value; storeAllSettings(); });
+    slider.addEventListener("input", () => { settings[key] = Number(slider.value); valueBox.value = slider.value; });
     valueBox.addEventListener("change", () => {
       const typed = Number(valueBox.value.replace(",", "."));
       if (valueBox.value.trim() === "" || !Number.isFinite(typed)) { valueBox.value = settings[key]; return; }
-      settings[key] = typed; slider.value = typed; valueBox.value = typed; storeAllSettings();
+      settings[key] = typed; slider.value = typed; valueBox.value = typed;
     });
     valueBox.addEventListener("keydown", event => { if (event.key === "Enter") valueBox.blur(); });
     row.append(definition.label, slider, valueBox);
@@ -431,13 +457,13 @@ document.getElementById("paste-settings-button").addEventListener("click", async
   const values = knownNumericSettings(pasted && (pasted.settings || pasted), Object.keys(settingsByScenario[scenarioName]));
   if (!Object.keys(values).length) { copyStatus.textContent = "nothing to paste"; setTimeout(() => (copyStatus.textContent = ""), 1500); return; }
   Object.assign(settingsByScenario[scenarioName], values);
-  storeAllSettings();
+ 
   if (scenarioName !== scenarioSelect.value) { scenarioSelect.value = scenarioName; startOver(); } else buildSettingsSliders();
   copyStatus.textContent = `pasted ${Object.keys(values).length}`; setTimeout(() => (copyStatus.textContent = ""), 1500);
 });
 document.getElementById("default-settings-button").addEventListener("click", () => {
   settingsByScenario[scenarioSelect.value] = { ...DEFAULT_SETTINGS_BY_SCENARIO[scenarioSelect.value] };
-  storeAllSettings();
+ 
   buildSettingsSliders();
 });
 
