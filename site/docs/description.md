@@ -15,3 +15,7 @@ The objectives:
 - Vantage has no objective.
 
 An experience's name appears on hover in the experience selection UI, after you've caught its bubble. The name appears only on the experiences you've unlocked, and on the experience that is the next one to unlock.
+
+## Reset
+
+Every experience has a reset button, with the same fade.
