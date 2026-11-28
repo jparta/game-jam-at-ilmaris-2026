@@ -33,3 +33,4 @@
 ## 2026-11-28 (sixth round)
 
 - **Reset button.** Decided by the human: every experience has the reset button, with the same fade.
+- **Cutting and starving.** Decided by the human: as built. A head touching another snake's body cuts that snake; a piece shorter than the starving length dies at once, counted as starving.

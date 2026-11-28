@@ -21,3 +21,7 @@
 ## 2026-11-28 (sixth round)
 
 - **Reset button in every experience.** Decided by the human: every experience has the reset button in the top-right corner, fading in the same way (over 3 seconds, starting 8 seconds after the experience starts).
+- **Selection screen look.** Decided by the human: one bubble per experience; a locked bubble has a blue tint and no thumbnail; an unlocked one shows a circle-cropped thumbnail. See description.md.
+- **Catching a bubble and going back.** Decided by the human: the caught bubble stays where it was clicked and grows to fill the screen, turning into a rectangle; Esc goes back. See description.md.
+- **Final experiences.** Decided by the human: they grow out of the prototype files, cleaned up.
+- **How experiences plug in, and tooling.** Not decided yet: the human asked for the pros and cons.

@@ -32,3 +32,7 @@
 - **Two leaders start by themselves.** Decided by the human: the exper doesn't add dots; the dots start in a rectangle, with the leaders at one end. The agent placed the rectangle in the middle, turned to a random direction, with sliders for its length and width.
 - **Followers leave too.** Decided by the human: the followers also exit the canvas when it's their time. The agent stops keeping them on screen once the leaders start leaving.
 - **Reset button.** Decided by the human: every experience has the reset button, with the same fade.
+- **Heading change and the separation circle.** Decided by the human: looks good as built (up to 10% of a full turn either way; the nearest point of the circle).
+- **After the leaders leave.** Decided by the human: they leave (and the followers follow them out, decided earlier).
+- **Ducks and walls.** Decided by the human: fine as is for now, despite the jitter.
+- **Extra dots.** Not reproduced by the human or the agent; possibly the ducks scenario, where every click adds a dot.

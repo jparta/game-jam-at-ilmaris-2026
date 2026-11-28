@@ -292,8 +292,11 @@ async function startWithTypedWord() {
   const word = typedWord.trim();
   lookingUpTypedWord = true;
   const language = await detectLanguage(word);
+  // A word that is found but has no translations (or glosses) to show counts as not found too.
+  // The answer is cached, so the network's first step doesn't ask again.
+  const hasNeighbours = language ? (await neighboursOf(word, language)).length > 0 : false;
   lookingUpTypedWord = false;
-  if (!language) { notFoundFlashSeconds = NOT_FOUND_FLASH_SECONDS; return; }
+  if (!hasNeighbours) { notFoundFlashSeconds = NOT_FOUND_FLASH_SECONDS; return; }
   startCount++;
   revealQueue = []; networkNodesByKey = new Map(); networkEdges = [];
   rootNode = createNode(word, language, null);

@@ -33,3 +33,5 @@
 ## 2026-11-28 (sixth round)
 
 - **Reset button.** Decided by the human: every experience has the reset button, with the same fade.
+- **Font.** Decided by the human: Caladea, the free stand-in for Cambria, served with the site. Not added yet: its licence has to be checked and the font file downloaded first.
+- **Words with no translations.** Decided by the human: they flash red, as in the not-found case.
