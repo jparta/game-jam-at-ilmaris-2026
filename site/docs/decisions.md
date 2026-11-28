@@ -6,3 +6,6 @@
 - **Where the prototype test page goes.** Decided by the human: `playtest/index.html` in the repository. It is published by GitHub Pages along with the rest of the site once it is on main, at its own address.
 - **Deleting the old site.** Decided by the human: the old site was tagged as `pre-restart-2026-11`, the tag was pushed to GitHub, and the old code and the old design doc (`Design/site_description.md`) were deleted. `Ideas/` was kept.
 - **Which branch GitHub Pages publishes.** Checked by the agent: the root of `main`. A working branch does not change the live site until it is merged into main.
+- **Wording of the approval rule in AGENTS.md.** Decided by the human: ask before any decision that a junior developer is not expected to be confident about, the kind a senior developer would not be annoyed to be asked about. The earlier category list stays as examples.
+- **First experience to take through the process.** Decided by the human: Unity. It is also the experience the selection UI will be built with.
+- **Networks.** Decided by the human: skipped for now. It may not be interesting or fun enough, and the human may already have a prototype of it elsewhere.

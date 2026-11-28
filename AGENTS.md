@@ -15,7 +15,7 @@ Top-level architecture, decided by the human:
 - how state and data move through the app
 - tooling, the build process, and hosting
 
-Needs the human's OK before it is done:
+Ask the human before any decision that a junior developer is not expected to be confident about: the kind of decision a senior developer would not be annoyed to be asked about. Examples:
 - Coupling: any new shared module, any change to a shared interface, or one experience depending on another.
 - Maintainability: copying code instead of sharing it (or the reverse), adding a layer of abstraction, or a pattern that will spread through the codebase.
 - Performance: how drawing loops are run, background workers, large data files, or heavy computation done when the page loads.
