@@ -1,4 +1,4 @@
-# Visualization: technical notes
+# Vantage: technical notes
 
 ## Prototype (updated 2026-11-28)
 

@@ -1,4 +1,4 @@
-# Translation drift: technical notes
+# Map of Meaning: technical notes
 
 ## Research: Wiktionary as the source of translations (2026-11-28)
 
