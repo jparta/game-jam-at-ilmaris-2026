@@ -89,14 +89,15 @@ function openExperience(experience, square) {
   frameHolder.style.transition = "";
   placeHolderOver({ left: 0, top: 0, width: innerWidth, height: innerHeight });
   frame.addEventListener("load", () => {
-    // The prototypes' own settings and readouts are for playtesting only: hidden here.
-    const hidePrototypeControls = frame.contentDocument.createElement("style");
-    hidePrototypeControls.textContent = "#prototype-controls { display: none !important; }";
-    frame.contentDocument.head.append(hidePrototypeControls);
+    // The prototypes' own settings and readouts are for playtesting only: hidden here, until
+    // Ctrl+K shows them (and hides them again).
+    hidePrototypeControlsStyle = frame.contentDocument.createElement("style");
+    hidePrototypeControlsStyle.textContent = "#prototype-controls { display: none !important; }";
+    frame.contentDocument.head.append(hidePrototypeControlsStyle);
     // Keys go to the experience without a click first. Esc inside it comes back here; the pages
     // share this site's origin, so the site can listen inside the iframe directly.
     frame.contentWindow.focus();
-    frame.contentWindow.addEventListener("keydown", event => { if (event.key === "Escape") closeExperience(); });
+    frame.contentWindow.addEventListener("keydown", handleSiteKeys, true);
   });
 }
 function closeExperience() {
@@ -106,7 +107,17 @@ function closeExperience() {
   openedFromSquare = null;
   setTimeout(() => { if (!openedFromSquare && closing) { frameHolder.style.display = "none"; frameHolder.replaceChildren(); } }, 600);
 }
-window.addEventListener("keydown", event => { if (event.key === "Escape") closeExperience(); });
+let hidePrototypeControlsStyle = null;
+// Esc goes back to the squares. Ctrl+K shows or hides the opened experience's settings.
+// Listened for inside the experience too, before the experience's own key handling.
+function handleSiteKeys(event) {
+  if (event.key === "Escape") closeExperience();
+  if (event.ctrlKey && event.key.toLowerCase() === "k") {
+    event.preventDefault(); event.stopPropagation();
+    if (hidePrototypeControlsStyle) hidePrototypeControlsStyle.disabled = !hidePrototypeControlsStyle.disabled;
+  }
+}
+window.addEventListener("keydown", handleSiteKeys, true);
 </script>
 </body>
 </html>
