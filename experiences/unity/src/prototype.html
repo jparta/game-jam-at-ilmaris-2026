@@ -51,6 +51,7 @@ const degreesToRadians = degrees => degrees * Math.PI / 180;
 const SETTING_DEFINITIONS = {
   secondsBetweenMoves: { label: "seconds between moves", min: 0.01, max: 3, step: 0.01 },
   secondsPerCycle: { label: "seconds per cycle (all ducks move once)", min: 0.02, max: 10, step: 0.01 },
+  wallWeight: { label: "wall weight (× nearness)", min: 0, max: 5, step: 0.05 },
   leaderMoveMinimum: { label: "leader move, shortest (of diagonal)", min: 0, max: 0.5, step: 0.005 },
   leaderMoveMaximum: { label: "leader move, longest (of diagonal)", min: 0, max: 0.5, step: 0.005 },
   leaderAngleOffsetDegrees: { label: "leader direction offset, ± degrees", min: 0, max: 180, step: 1 },
@@ -82,7 +83,7 @@ const DEFAULT_SETTINGS_BY_SCENARIO = {
     // A cycle is the leader's move plus one move per duck, so the time between moves is the cycle
     // time divided by the number of dots: adding ducks doesn't slow the leader down. 0.12 s per
     // cycle matches the human's tuned 0.02 s per move with 6 dots.
-    secondsPerCycle: 0.12, leaderMoveMinimum: 0.02, leaderMoveMaximum: 0.04, leaderAngleOffsetDegrees: 5,
+    secondsPerCycle: 0.12, wallWeight: 1, leaderMoveMinimum: 0.02, leaderMoveMaximum: 0.04, leaderAngleOffsetDegrees: 5,
     followerCloseMinimum: 0.15, followerCloseMaximum: 0.3, followerAngleErrorDegrees: 30, followerArrivalDistance: 0.02,
   },
 };
@@ -163,7 +164,15 @@ function nearestEdgePoint(point) {
 }
 function leaderMoveAwayFromFollowersAndWall(leader, followers, settings) {
   const followersCenter = centerOf(followers), wallPoint = nearestEdgePoint(leader);
-  const escapedPoint = { x: (followersCenter.x + wallPoint.x) / 2, y: (followersCenter.y + wallPoint.y) / 2 };
+  // Weighted by nearness (1 / distance), so a far wall barely counts and the followers right
+  // behind count most. The wall weight slider scales the wall's share.
+  const followersWeight = 1 / Math.max(1, distanceBetween(leader, followersCenter));
+  const wallWeight = settings.wallWeight / Math.max(1, distanceBetween(leader, wallPoint));
+  const weightSum = followersWeight + wallWeight;
+  const escapedPoint = {
+    x: (followersCenter.x * followersWeight + wallPoint.x * wallWeight) / weightSum,
+    y: (followersCenter.y * followersWeight + wallPoint.y * wallWeight) / weightSum,
+  };
   return moveWithinSpread(leader, angleFromTo(escapedPoint, leader), degreesToRadians(settings.leaderAngleOffsetDegrees), leaderMoveLength(settings));
 }
 

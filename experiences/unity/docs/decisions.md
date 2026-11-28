@@ -39,3 +39,4 @@
 - **Skipped moves.** Decided by the human: if a follower can't move, its move is skipped right away, without waiting.
 - **Ducks timing.** Decided by the human: the seconds per move depend on the number of followers. The agent made the cycle time fixed (a slider), divided among the dots.
 - **Ducks' leader moves quite randomly.** Reported by the human. The likely cause is the wall rule (a far wall counts as much as the followers); asked about.
+- **Ducks' wall weighted by nearness.** Decided by the human: the wall counts by how near it is. The agent weighted both the wall point and the followers' center by 1 / distance, with a wall weight slider.
