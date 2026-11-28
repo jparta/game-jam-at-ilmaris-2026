@@ -43,6 +43,10 @@ Prototype-only settings panel: a slider for each tunable number with a text box 
 
 Moves still running when the next move starts snap to their end first.
 
+A turn that can't move anything (a follower already within its arrival distance) is skipped at once, and the next turn is taken in the same moment, so there's no pause; at most 100 turns are tried at once, so a scenario where nobody can move doesn't loop forever.
+
+Ducks: instead of seconds between moves, ducks have seconds per cycle (the leader's move plus one move per duck); the time between moves is that divided by the number of dots, so adding ducks doesn't slow the leader down. The default, 0.12 seconds per cycle, matches the human's tuned 0.02 seconds per move with 6 dots. Tested: 25 moves a second with 3 dots and 50 with 6.
+
 ## Earlier: formulas (first round, replaced)
 
 Six formulas that multiplied a dot's coordinates by its distances to other dots. With raw distances, the dots either collapse into the center or fly off the screen, depending on whether they start closer together or farther apart than about half the window's shorter side. Dividing the distances by the mean distance between all dots, and folding the result back with sine or mirroring, kept every simulated run moving and on screen, but the movement looked too random. The code is in git history (commit a3c79b0).

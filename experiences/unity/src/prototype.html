@@ -49,7 +49,8 @@ const degreesToRadians = degrees => degrees * Math.PI / 180;
 // ---------- settings (prototype sliders) ----------
 // Each scenario has its own copy of the settings it uses, so they can be tuned separately.
 const SETTING_DEFINITIONS = {
-  secondsBetweenMoves: { label: "seconds between moves", min: 0.1, max: 3, step: 0.05 },
+  secondsBetweenMoves: { label: "seconds between moves", min: 0.01, max: 3, step: 0.01 },
+  secondsPerCycle: { label: "seconds per cycle (all ducks move once)", min: 0.02, max: 10, step: 0.01 },
   leaderMoveMinimum: { label: "leader move, shortest (of diagonal)", min: 0, max: 0.5, step: 0.005 },
   leaderMoveMaximum: { label: "leader move, longest (of diagonal)", min: 0, max: 0.5, step: 0.005 },
   leaderAngleOffsetDegrees: { label: "leader direction offset, ± degrees", min: 0, max: 180, step: 1 },
@@ -78,7 +79,10 @@ const DEFAULT_SETTINGS_BY_SCENARIO = {
     startRectangleLength: 0.05, startRectangleWidth: 0.03,
   },
   ducks: {
-    secondsBetweenMoves: 0.02, leaderMoveMinimum: 0.02, leaderMoveMaximum: 0.04, leaderAngleOffsetDegrees: 5,
+    // A cycle is the leader's move plus one move per duck, so the time between moves is the cycle
+    // time divided by the number of dots: adding ducks doesn't slow the leader down. 0.12 s per
+    // cycle matches the human's tuned 0.02 s per move with 6 dots.
+    secondsPerCycle: 0.12, leaderMoveMinimum: 0.02, leaderMoveMaximum: 0.04, leaderAngleOffsetDegrees: 5,
     followerCloseMinimum: 0.15, followerCloseMaximum: 0.3, followerAngleErrorDegrees: 30, followerArrivalDistance: 0.02,
   },
 };
@@ -351,6 +355,10 @@ let easingIndex = EASING_NAMES.indexOf("easeInOutCubic");
 let moveDurationSeconds = 0.8;
 const currentScenario = () => SCENARIOS[scenarioSelect.value];
 const currentSettings = () => settingsByScenario[scenarioSelect.value];
+const secondsBetweenMovesNow = () => {
+  const settings = currentSettings();
+  return settings.secondsPerCycle !== undefined ? settings.secondsPerCycle / Math.max(1, dots.length) : settings.secondsBetweenMoves;
+};
 
 function pickRandomScenario() {
   const others = Object.keys(SCENARIOS).filter(name => name !== scenarioSelect.value);
@@ -362,7 +370,7 @@ function startOver() {
   // A scenario that places its own dots starts at once; left clicks then only switch the easing.
   if (currentScenario().createStartingDots) {
     dots = currentScenario().createStartingDots(currentSettings());
-    started = true; secondsUntilNextMove = currentSettings().secondsBetweenMoves;
+    started = true; secondsUntilNextMove = secondsBetweenMovesNow();
   }
   resetButton.classList.remove("visible");
   buildSettingsSliders();
@@ -444,7 +452,7 @@ canvas.addEventListener("pointerdown", event => {
   const scenario = currentScenario();
   if (!started || scenario.moreDotsAllowed) {
     dots.push({ x: event.offsetX, y: event.offsetY });
-    if (!started && dots.length === scenario.dotsToStart) { started = true; secondsUntilNextMove = currentSettings().secondsBetweenMoves; }
+    if (!started && dots.length === scenario.dotsToStart) { started = true; secondsUntilNextMove = secondsBetweenMovesNow(); }
   } else {
     easingIndex = (easingIndex + 1) % EASING_NAMES.length;
   }
@@ -462,7 +470,7 @@ function update(now) {
   previousFrameTime = now;
 
   const easing = EASING_FUNCTIONS[EASING_NAMES[easingIndex]];
-  const moveDurationMilliseconds = 1000 * Math.min(moveDurationSeconds, currentSettings().secondsBetweenMoves);
+  const moveDurationMilliseconds = 1000 * Math.min(moveDurationSeconds, secondsBetweenMovesNow());
   activeMoves = activeMoves.filter(move => {
     const progress = Math.min(1, (now - move.startTime) / moveDurationMilliseconds);
     const eased = easing(progress);
@@ -476,10 +484,15 @@ function update(now) {
     if (secondsSinceStart >= SECONDS_BEFORE_RESET_BUTTON_APPEARS) resetButton.classList.add("visible");
     secondsUntilNextMove -= elapsedSeconds;
     if (secondsUntilNextMove <= 0) {
-      secondsUntilNextMove = Math.max(0, secondsUntilNextMove + currentSettings().secondsBetweenMoves);
+      secondsUntilNextMove = Math.max(0, secondsUntilNextMove + secondsBetweenMovesNow());
       // Moves still running snap to their end before the next ones start.
       for (const move of activeMoves) { move.dot.x = move.toX; move.dot.y = move.toY; }
-      activeMoves = currentScenario().nextMoves(dots, scenarioState, currentSettings()).map(move => ({
+      // A follower that's already close enough doesn't move: its turn is skipped at once and the
+      // next turn is taken in the same moment, so there's no pause. (At most 100 turns, so a
+      // scenario where nobody can move doesn't loop forever.)
+      let nextMoves = [];
+      for (let turn = 0; turn < 100 && !nextMoves.length; turn++) nextMoves = currentScenario().nextMoves(dots, scenarioState, currentSettings());
+      activeMoves = nextMoves.map(move => ({
         dot: move.dot, fromX: move.dot.x, fromY: move.dot.y, toX: move.x, toY: move.y, startTime: now,
       }));
     }
