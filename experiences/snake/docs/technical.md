@@ -4,7 +4,7 @@
 
 File: `src/prototype.html`, a single self-contained page using a 2D canvas and no libraries. The rendering approach for the final version is the human's decision; the prototype's choice does not settle it.
 
-The snakes move continuously, by default at 150 pixels per second at the start of a session, getting faster by 15 pixels per second every minute. A session runs from a start until the player dies; then, after 1.5 seconds, everything starts over: computer snakes and food are cleared, the speed goes back to the start, and the player starts in the center. The defaults include the values the human tuned and pasted on 2026-11-28. A snake's body is a list of points spaced 4 pixels apart, behind the head. Keys are read from the whole window, so no click is needed first. The numbers below are defaults; each is a slider in the settings panel.
+The snakes move continuously, by default at 150 pixels per second at the start of a session, getting faster by 15 pixels per second every minute. A session runs from a start until the player dies; then, after 1.5 seconds, everything starts over: computer snakes and food are cleared, the speed goes back to the start, and the player starts in the center. The defaults are the values the human tuned and pasted on 2026-11-29; the numbers in the rules below are the earlier starting values, for reference. A snake's body is a list of points spaced 4 pixels apart, behind the head. Keys are read from the whole window, so no click is needed first. The numbers below are defaults; each is a slider in the settings panel.
 
 ### Rules as implemented
 
