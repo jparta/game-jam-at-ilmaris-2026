@@ -11,6 +11,8 @@
     background: #d9d9d9; border: 0; padding: 0; cursor: pointer;
   }
   .experience-square.locked { background: #9fb8e6; cursor: default; }
+  /* No focus ring after a mouse click; keyboard focus still shows it. */
+  .experience-square:focus:not(:focus-visible) { outline: none; }
   .experience-name {
     position: absolute; left: 50%; top: 100%; transform: translateX(-50%); margin-top: 6px;
     white-space: nowrap; opacity: 0; transition: opacity 0.2s; pointer-events: none;
@@ -57,7 +59,7 @@ EXPERIENCES.forEach((experience, index) => {
   square.type = "button";
   square.className = "experience-square";
   const isUnlocked = index < unlockedCount;
-  if (!isUnlocked) square.classList.add("locked");
+  if (!isUnlocked) { square.classList.add("locked"); square.disabled = true; } // locked: can't be opened or focused
   if (index <= unlockedCount) square.classList.add("named");
   square.style.left = `${SQUARE_POSITIONS[index].x * 100}%`;
   square.style.top = `${SQUARE_POSITIONS[index].y * 100}%`;
