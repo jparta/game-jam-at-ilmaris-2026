@@ -20,3 +20,7 @@
 - **Reset button.** Decided by the human: the same reset button as Unity.
 - **Starting maximum density.** Decided by the human: the fifth dot that doesn't overlap the others starts the zoom-out.
 - **Objective.** Decided by the human: Vantage has no objective on the path.
+
+## 2026-11-28 (sixth round)
+
+- **Reset button.** Decided by the human: every experience has the reset button, with the same fade. Vantage already had it.

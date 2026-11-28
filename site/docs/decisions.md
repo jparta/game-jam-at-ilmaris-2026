@@ -17,3 +17,7 @@
 - **Next step.** Decided by the human: build the experience selection UI next, with all of the experiences in it.
 - **Order of the path.** Decided by the human: Snake, Map of Meaning, Unity, Vantage. Vantage has no objective.
 - **Where unlock progress is saved.** Decided by the human: in the visitor's browser (localStorage).
+
+## 2026-11-28 (sixth round)
+
+- **Reset button in every experience.** Decided by the human: every experience has the reset button in the top-right corner, fading in the same way (over 3 seconds, starting 8 seconds after the experience starts).

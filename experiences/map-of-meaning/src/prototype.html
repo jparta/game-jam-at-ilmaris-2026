@@ -7,6 +7,12 @@
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; background: #ffffff; font: 12px system-ui, sans-serif; }
   canvas { display: block; width: 100%; height: 100%; }
+  #reset-button {
+    position: fixed; top: 16px; right: 16px; width: 36px; height: 36px; padding: 0;
+    border: 0; background: transparent; cursor: pointer;
+    opacity: 0; pointer-events: none; transition: opacity 3s ease-in;
+  }
+  #reset-button.visible { opacity: 1; pointer-events: auto; }
   #credit {
     position: fixed; left: 0; bottom: 0; padding: 2px 6px; font-size: 11px; color: #333;
     background: rgba(255, 255, 255, 0.7);
@@ -21,6 +27,12 @@
 </head>
 <body>
 <canvas id="canvas"></canvas>
+<button id="reset-button" type="button" aria-label="Start over">
+  <svg viewBox="0 0 36 36" width="36" height="36" aria-hidden="true">
+    <path d="M27 18a9 9 0 1 1-2.64-6.36" fill="none" stroke="#000" stroke-width="3"/>
+    <path d="M26 6v8h-8" fill="none" stroke="#000" stroke-width="3"/>
+  </svg>
+</button>
 <div id="credit">Translations: <a href="https://en.wiktionary.org/" target="_blank" rel="noopener">Wiktionary contributors</a>, <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a></div>
 <div id="prototype-controls">
   <label>languages <input id="languages-input" value="fi de fr" size="10"></label>
@@ -200,6 +212,7 @@ const VIEW_MARGIN_FRACTION = 0.05;            // labels stay at least 5% of the 
 const TYPED_WORD_RIGHT_EDGE_FRACTION = { x: 0.35, y: 0.5 };
 const MINIMUM_DEPTH = 1, MAXIMUM_DEPTH = 8;
 const NOT_FOUND_FLASH_SECONDS = 0.8;
+const SECONDS_BEFORE_RESET_BUTTON_APPEARS = 8; // after a network starts, as in the other experiences
 
 const canvas = document.getElementById("canvas");
 const context = canvas.getContext("2d");
@@ -226,6 +239,7 @@ let depthLimit = 3;
 let revealQueue = [];            // nodes waiting to appear, in breadth-first order
 let secondsUntilNextReveal = 0;
 let cameraScale = 1, cameraCenterX = 0, cameraCenterY = 0;
+let secondsSinceNetworkStarted = 0;
 let startCount = 0;              // changes on every new word, so late answers for an old word are ignored
 resetCamera();
 
@@ -284,13 +298,17 @@ async function startWithTypedWord() {
   revealQueue = []; networkNodesByKey = new Map(); networkEdges = [];
   rootNode = createNode(word, language, null);
   rootNode.revealed = true;
+  secondsSinceNetworkStarted = 0;
   // While typing, the word's right edge is at the origin; in the network its center is. Moving the
   // camera by half the word's width keeps the word where it was on screen, instead of jumping.
   cameraCenterX += rootNode.halfBoxWidth - LABEL_BOX_PADDING;
   networkNodesByKey.set(nodeKey(word, language), rootNode);
   requestChildren(rootNode);
 }
-function clearToTyping() { startCount++; rootNode = null; revealQueue = []; networkNodesByKey = new Map(); networkEdges = []; typedWord = ""; resetCamera(); }
+function clearToTyping() { startCount++; rootNode = null; revealQueue = []; networkNodesByKey = new Map(); networkEdges = []; typedWord = ""; resetCamera(); resetButton.classList.remove("visible"); }
+// Starts over at typing; the button keeps no focus, so typing goes on working after a click.
+const resetButton = document.getElementById("reset-button");
+resetButton.addEventListener("click", () => { resetButton.blur(); clearToTyping(); });
 
 function changeDepthLimit(newLimit) {
   depthLimit = Math.max(MINIMUM_DEPTH, Math.min(MAXIMUM_DEPTH, newLimit));
@@ -412,6 +430,8 @@ function updateCamera(elapsedSeconds) {
 function update(elapsedSeconds) {
   notFoundFlashSeconds = Math.max(0, notFoundFlashSeconds - elapsedSeconds);
   if (rootNode) {
+    secondsSinceNetworkStarted += elapsedSeconds;
+    if (secondsSinceNetworkStarted >= SECONDS_BEFORE_RESET_BUTTON_APPEARS) resetButton.classList.add("visible");
     secondsUntilNextReveal -= elapsedSeconds;
     while (secondsUntilNextReveal <= 0 && revealQueue.length) {
       const node = revealQueue.find(candidate => candidate.depth <= depthLimit);

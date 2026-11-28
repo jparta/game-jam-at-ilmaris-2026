@@ -29,3 +29,7 @@
 ## 2026-11-28 (fifth round)
 
 - **The typed word jumped.** Reported by the human with "Garfield". The agent fixed the jump (a bug: the word was right-aligned while typing and centered in the network). Garfield has translations, but none into the chosen languages; what should happen then is asked about.
+
+## 2026-11-28 (sixth round)
+
+- **Reset button.** Decided by the human: every experience has the reset button, with the same fade.

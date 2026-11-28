@@ -60,6 +60,7 @@ In a headless test of "light" at depth 3 (64 labels), no two labels overlapped. 
 - Horizontal scroll changes the seconds between revealed nodes, by 10% per step (0.01 to 2 seconds); scrolling right makes it slower. The prototype's slider shows the same value.
 - The view zooms and pans to fit every visible label, keeping at least 5% of the view's width (and height) between the labels and the edges. It never zooms in past 100%.
 - Typing a new character after a network is shown clears it and starts a new word.
+- A reset button in the top-right corner fades in 8 seconds after a network starts, as in the other experiences, and goes back to typing with an empty word.
 - While typing, the word's right edge is at the world origin; in the network, the typed word's center is. When the network starts, the camera moves by half the word's width, so the word stays where it was on screen. Before 2026-11-28 the word jumped sideways, which with "Garfield" was the only thing that happened: its page has a translation table, but with no Finnish, German or French entries, so the network has no other nodes. What should happen then is asked about.
 
 ### Credit

@@ -25,3 +25,10 @@
 - **Tuned settings.** Decided by the human: the settings pasted for all three scenarios are the new defaults.
 - **Two leaders go the same way.** Decided by the human: the leaders should go approximately in the same direction. The agent found two causes of them splitting up: their headings started pointing away from each other, and the second leader remembered the sideways pull onto the separation circle as its heading. Both now start with the same heading, and the pull is not remembered. The agent also made both leaders leave through the same edge, the one nearest the point between them.
 - **Ducks avoid walls.** Decided by the human: the ducks' leader moves away from the center of the nearest wall point and the followers. The agent read this as the midpoint between the followers' center and the nearest point on the nearest edge; asked about, because it makes the leader jitter.
+
+## 2026-11-28 (sixth round)
+
+- **Fixed number of moves, random order.** Decided by the human: everyone gets the pre-allotted number of moves per cycle; only the order is random. The agent shuffles leaders' moves in with the followers' in the two scenarios with free followers; ducks keep their queue order.
+- **Two leaders start by themselves.** Decided by the human: the exper doesn't add dots; the dots start in a rectangle, with the leaders at one end. The agent placed the rectangle in the middle, turned to a random direction, with sliders for its length and width.
+- **Followers leave too.** Decided by the human: the followers also exit the canvas when it's their time. The agent stops keeping them on screen once the leaders start leaving.
+- **Reset button.** Decided by the human: every experience has the reset button, with the same fade.

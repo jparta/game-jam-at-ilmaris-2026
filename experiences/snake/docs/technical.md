@@ -17,6 +17,7 @@ The snakes move continuously, by default at 150 pixels per second at the start o
 - A part shorter than 15 body points after a cut starves at once (an interpretation, asked about).
 - The two halves of a split ignore each other for 0.8 seconds, because they touch at the cut.
 - Dead snakes fade out over 0.6 seconds.
+- A reset button in the top-right corner fades in 8 seconds after a session starts, as in the other experiences, and starts a new session.
 
 In a 20-second headless test with five extra long computer snakes, cutting happened often: computer snakes head for the same food, so they keep crossing each other.
 

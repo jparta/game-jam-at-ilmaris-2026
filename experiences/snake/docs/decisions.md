@@ -29,3 +29,7 @@
 - **Restart.** Decided by the human: the game resets completely when the player dies.
 - **Food.** Decided by the human: more snakes, more food. The agent made it 8 with one snake plus 4 per additional snake, both sliders.
 - **Speed.** Decided by the human: the snakes speed up for the whole duration of each session. The agent made it linear, 15 pixels per second faster every minute, a slider.
+
+## 2026-11-28 (sixth round)
+
+- **Reset button.** Decided by the human: every experience has the reset button, with the same fade.

@@ -7,6 +7,12 @@
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; background: #ffffff; font: 12px system-ui, sans-serif; }
   canvas { display: block; width: 100%; height: 100%; }
+  #reset-button {
+    position: fixed; top: 16px; right: 16px; width: 36px; height: 36px; padding: 0;
+    border: 0; background: transparent; cursor: pointer;
+    opacity: 0; pointer-events: none; transition: opacity 3s ease-in;
+  }
+  #reset-button.visible { opacity: 1; pointer-events: auto; }
   /* Prototype-only readout, not part of the experience. */
   #prototype-controls {
     position: fixed; right: 8px; bottom: 8px; max-width: 380px; max-height: calc(100% - 24px); overflow: auto;
@@ -20,6 +26,12 @@
 </head>
 <body>
 <canvas id="canvas"></canvas>
+<button id="reset-button" type="button" aria-label="Start over">
+  <svg viewBox="0 0 36 36" width="36" height="36" aria-hidden="true">
+    <path d="M27 18a9 9 0 1 1-2.64-6.36" fill="none" stroke="#000" stroke-width="3"/>
+    <path d="M26 6v8h-8" fill="none" stroke="#000" stroke-width="3"/>
+  </svg>
+</button>
 <div id="prototype-controls">
   <div class="row"><span id="readout"></span></div>
   <details><summary>settings</summary>
@@ -39,6 +51,7 @@ const BODY_POINTS_IGNORED_NEAR_HEAD = Math.ceil((SNAKE_THICKNESS_PIXELS * 2) / B
 const SECONDS_TO_FADE_OUT_DEAD_SNAKE = 0.6;
 const CUTTING_PAUSE_SECONDS = 0.3; // long enough at normal speeds to cross another snake's width
 const SECONDS_BEFORE_RESTART_AFTER_PLAYER_DIES = 1.5;
+const SECONDS_BEFORE_RESET_BUTTON_APPEARS = 8; // after a session starts, as in the other experiences
 const PLAYER_COLOR = "#000000", COMPUTER_COLOR = "#9a9a9a";
 
 // ---------- settings (prototype sliders) ----------
@@ -165,10 +178,14 @@ function spawnPlayer() {
   snakes.push(createSnake(startX, startY, 0, bodyPoints, "player"));
 }
 function addFood() { foods.push({ x: Math.random() * viewWidth, y: Math.random() * viewHeight }); }
+const resetButton = document.getElementById("reset-button");
 function restartSession() {
   snakes = []; foods = []; secondsUntilRestart = null; sessionSeconds = 0;
   spawnPlayer();
+  resetButton.classList.remove("visible");
 }
+// The button keeps no focus, so the arrow keys keep steering after a click.
+resetButton.addEventListener("click", () => { resetButton.blur(); restartSession(); });
 restartSession();
 
 function killSnake(snake) { if (snake.deadForSeconds === null) snake.deadForSeconds = 0; }
@@ -293,6 +310,7 @@ function splitSnakeAt(snake, hitIndex) {
 
 function update(elapsedSeconds) {
   sessionSeconds += elapsedSeconds;
+  if (sessionSeconds >= SECONDS_BEFORE_RESET_BUTTON_APPEARS) resetButton.classList.add("visible");
   // More snakes, more food. Food already on screen stays when snakes die; it just isn't replaced
   // until the count drops below the target.
   const livingSnakeCount = snakes.filter(snake => snake.deadForSeconds === null).length;
