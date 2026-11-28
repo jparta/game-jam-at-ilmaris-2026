@@ -22,96 +22,138 @@
 </head>
 <body>
 <canvas id="canvas"></canvas>
-<button id="reset-button" type="button" aria-label="New formula">
+<button id="reset-button" type="button" aria-label="New scenario">
   <svg viewBox="0 0 36 36" width="36" height="36" aria-hidden="true">
     <path d="M27 18a9 9 0 1 1-2.64-6.36" fill="none" stroke="#000" stroke-width="3"/>
     <path d="M26 6v8h-8" fill="none" stroke="#000" stroke-width="3"/>
   </svg>
 </button>
 <div id="prototype-controls">
-  <label>formula <select id="formula-select"></select></label>
+  <label>scenario <select id="scenario-select"></select></label>
   <span id="readout"></span>
 </div>
 <script>
-// Coordinates: origin at the canvas center, one unit = half of the canvas's shorter side.
-// Every formula gets the visible half-extents (xLimit, yLimit) in those units.
-const POINT_RADIUS_PIXELS = 6;
+// All positions are in CSS pixels. Distances in the scenarios are fractions of the canvas diagonal.
+const DOT_RADIUS_PIXELS = 6;
 const SECONDS_BETWEEN_MOVES = 1;
 const SECONDS_BEFORE_RESET_BUTTON_APPEARS = 8;
+const EDGE_MARGIN_FRACTION_OF_DIAGONAL = 0.03;
 
+const LEADER_MOVE_FRACTION_RANGE = [0.10, 0.30];
+// Followers move half as far as leaders ("halved", derived from the leader range).
+const FOLLOWER_MOVE_FRACTION_RANGE = LEADER_MOVE_FRACTION_RANGE.map(fraction => fraction / 2);
+// A follower's direction is off by a random angle between 0 and 25% of a half turn, either way.
+const FOLLOWER_MAXIMUM_ANGLE_ERROR_RADIANS = 0.25 * Math.PI;
+// A follower is content when it is within this distance of its target, and never moves closer.
+const FOLLOWER_ARRIVAL_FRACTION = 0.05;
+
+// Two leaders: their separation starts at 5% of the diagonal and grows with every leader move.
+const LEADER_SEPARATION_START_FRACTION = 0.05;
+const LEADER_SEPARATION_GROWTH_PER_LEADER_MOVE_FRACTION = 0.01;
+const LEADER_SEPARATION_MAXIMUM_FRACTION = 0.5;
+
+// ---------- geometry helpers ----------
+let viewWidth = 0, viewHeight = 0;
+const diagonal = () => Math.hypot(viewWidth, viewHeight);
 const distanceBetween = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
-const pointsOtherThan = (points, index) => points.filter((_, otherIndex) => otherIndex !== index);
-function meanPairDistance(points) {
-  let total = 0, pairCount = 0;
-  for (let a = 0; a < points.length; a++) for (let b = a + 1; b < points.length; b++) { total += distanceBetween(points[a], points[b]); pairCount++; }
-  return total / pairCount || 1e-6;
+const randomBetween = (low, high) => low + Math.random() * (high - low);
+const pickRandom = items => items[Math.floor(Math.random() * items.length)];
+function isInside(x, y) {
+  const margin = EDGE_MARGIN_FRACTION_OF_DIAGONAL * diagonal();
+  return x >= margin && x <= viewWidth - margin && y >= margin && y <= viewHeight - margin;
 }
-// Reflects a value back inside [-limit, limit], like a ball bouncing off walls.
-function mirrorInside(value, limit) {
-  const period = 4 * limit;
-  const wrapped = ((((value + limit) % period) + period) % period) - limit;
-  return wrapped > limit ? 2 * limit - wrapped : wrapped;
+function clampInside(point) {
+  const margin = EDGE_MARGIN_FRACTION_OF_DIAGONAL * diagonal();
+  return { x: Math.min(viewWidth - margin, Math.max(margin, point.x)), y: Math.min(viewHeight - margin, Math.max(margin, point.y)) };
 }
 
-// Each formula returns the moving point's next position. Simulated from random starts
-// (see technical.md): all but "original" keep the points apart, moving, and on screen.
-const FORMULAS = {
-  original: {
-    pointCount: 3,
-    next(points, index) {
-      const [first, second] = pointsOtherThan(points, index), point = points[index];
-      return { x: point.x * distanceBetween(point, first), y: point.y * distanceBetween(point, second) };
+// A leader's move: a random distance in the leader range, in a random direction that stays on screen.
+function leaderMoveTarget(dot) {
+  const length = randomBetween(...LEADER_MOVE_FRACTION_RANGE) * diagonal();
+  for (let attempt = 0; attempt < 30; attempt++) {
+    const angle = Math.random() * 2 * Math.PI;
+    const x = dot.x + Math.cos(angle) * length, y = dot.y + Math.sin(angle) * length;
+    if (isInside(x, y)) return { x, y };
+  }
+  // No direction fits (a long move near a corner): head for the middle instead.
+  const angle = Math.atan2(viewHeight / 2 - dot.y, viewWidth / 2 - dot.x);
+  return clampInside({ x: dot.x + Math.cos(angle) * length, y: dot.y + Math.sin(angle) * length });
+}
+
+// A follower's move toward a target point: a random distance in the follower range, with an
+// angle error, but never further than needed to end within the arrival distance of the target.
+// Returns null when the follower is already close enough.
+function followerMoveTarget(dot, target) {
+  const arrivalDistance = FOLLOWER_ARRIVAL_FRACTION * diagonal();
+  const distanceToTarget = distanceBetween(dot, target);
+  if (distanceToTarget <= arrivalDistance) return null;
+  const length = Math.min(randomBetween(...FOLLOWER_MOVE_FRACTION_RANGE) * diagonal(), distanceToTarget - arrivalDistance);
+  const angle = Math.atan2(target.y - dot.y, target.x - dot.x) + randomBetween(-1, 1) * FOLLOWER_MAXIMUM_ANGLE_ERROR_RADIANS;
+  return clampInside({ x: dot.x + Math.cos(angle) * length, y: dot.y + Math.sin(angle) * length });
+}
+
+// ---------- scenarios ----------
+// Each scenario says how many dots it needs before it starts, whether more can be added after
+// that, which role each dot gets (in the order they were added), and which moves come next.
+// nextMoves(dots, state) returns a list of { dot, toX, toY } that start at the same time.
+const SCENARIOS = {
+  leaderAndTwoFollowers: {
+    dotsToStart: 3, moreDotsAllowed: false,
+    roles: ["leader", "follower", "follower"],
+    // Cycle: the leader moves once, then two follower moves, each by a randomly picked follower.
+    createState: () => ({ step: 0 }),
+    nextMoves(dots, state) {
+      const leader = dots[0], followers = dots.slice(1);
+      const step = state.step++ % 3;
+      if (step === 0) return [{ dot: leader, ...leaderMoveTarget(leader) }];
+      const follower = pickRandom(followers);
+      const target = followerMoveTarget(follower, leader);
+      return target ? [{ dot: follower, ...target }] : [];
     },
   },
-  ratioSine: {
-    pointCount: 3,
-    next(points, index, xLimit, yLimit) {
-      const [first, second] = pointsOtherThan(points, index), point = points[index], mean = meanPairDistance(points);
-      return {
-        x: xLimit * Math.sin(2 * point.x * distanceBetween(point, first) / mean),
-        y: yLimit * Math.sin(2 * point.y * distanceBetween(point, second) / mean),
+  twoLeadersTwoFollowers: {
+    dotsToStart: 4, moreDotsAllowed: false,
+    roles: ["leader", "leader", "follower", "follower"],
+    // Cycle: the leaders move together (one picked at random moves, the other keeps the
+    // separation from it), then two follower moves, each by a randomly picked follower.
+    // Followers aim at an average of the leaders' positions, weighted by 1 / distance², so the
+    // nearer leader counts much more and a follower drifts into following one of them.
+    createState: () => ({ step: 0, leaderMoveCount: 0 }),
+    nextMoves(dots, state) {
+      const leaders = dots.slice(0, 2), followers = dots.slice(2);
+      const step = state.step++ % 3;
+      if (step === 0) {
+        state.leaderMoveCount++;
+        const separation = Math.min(LEADER_SEPARATION_MAXIMUM_FRACTION,
+          LEADER_SEPARATION_START_FRACTION + LEADER_SEPARATION_GROWTH_PER_LEADER_MOVE_FRACTION * state.leaderMoveCount) * diagonal();
+        const mover = pickRandom(leaders), partner = leaders.find(leader => leader !== mover);
+        const moverTarget = leaderMoveTarget(mover);
+        // The partner keeps its side relative to the mover, at the current separation.
+        const awayAngle = Math.atan2(partner.y - mover.y, partner.x - mover.x);
+        const partnerTarget = clampInside({ x: moverTarget.x + Math.cos(awayAngle) * separation, y: moverTarget.y + Math.sin(awayAngle) * separation });
+        return [{ dot: mover, ...moverTarget }, { dot: partner, ...partnerTarget }];
+      }
+      const follower = pickRandom(followers);
+      const weights = leaders.map(leader => 1 / Math.max(1, distanceBetween(follower, leader)) ** 2);
+      const weightSum = weights[0] + weights[1];
+      const target = {
+        x: (leaders[0].x * weights[0] + leaders[1].x * weights[1]) / weightSum,
+        y: (leaders[0].y * weights[0] + leaders[1].y * weights[1]) / weightSum,
       };
+      const moveTarget = followerMoveTarget(follower, target);
+      return moveTarget ? [{ dot: follower, ...moveTarget }] : [];
     },
   },
-  ratioMirror: {
-    pointCount: 3,
-    next(points, index, xLimit, yLimit) {
-      const [first, second] = pointsOtherThan(points, index), point = points[index], mean = meanPairDistance(points);
-      return {
-        x: mirrorInside(1.5 * point.x * distanceBetween(point, first) / mean, xLimit),
-        y: mirrorInside(1.5 * point.y * distanceBetween(point, second) / mean, yLimit),
-      };
-    },
-  },
-  halfStepSine: {
-    pointCount: 3,
-    next(points, index, xLimit, yLimit) {
-      const [first, second] = pointsOtherThan(points, index), point = points[index], mean = meanPairDistance(points);
-      const targetX = xLimit * Math.sin(3 * point.x * distanceBetween(point, first) / mean);
-      const targetY = yLimit * Math.sin(3 * point.y * distanceBetween(point, second) / mean);
-      return { x: point.x + 0.5 * (targetX - point.x), y: point.y + 0.5 * (targetY - point.y) };
-    },
-  },
-  nearestTwoSine: {
-    pointCount: 4,
-    next(points, index, xLimit, yLimit) {
-      const point = points[index], mean = meanPairDistance(points);
-      const [nearest, secondNearest] = pointsOtherThan(points, index).sort((a, b) => distanceBetween(point, a) - distanceBetween(point, b));
-      return {
-        x: xLimit * Math.sin(4 * point.x * distanceBetween(point, nearest) / mean),
-        y: yLimit * Math.sin(4 * point.y * distanceBetween(point, secondNearest) / mean),
-      };
-    },
-  },
-  farthestTwoSine: {
-    pointCount: 5,
-    next(points, index, xLimit, yLimit) {
-      const point = points[index], mean = meanPairDistance(points);
-      const [farthest, secondFarthest] = pointsOtherThan(points, index).sort((a, b) => distanceBetween(point, b) - distanceBetween(point, a));
-      return {
-        x: xLimit * Math.sin(2 * point.x * distanceBetween(point, farthest) / mean),
-        y: yLimit * Math.sin(2 * point.y * distanceBetween(point, secondFarthest) / mean),
-      };
+  ducks: {
+    dotsToStart: 3, moreDotsAllowed: true,
+    roles: ["leader", "follower", "follower"], // every dot added later is a follower, at the end of the queue
+    // Cycle: the leader moves, then every follower in queue order moves toward the dot ahead of it.
+    createState: () => ({ step: 0 }),
+    nextMoves(dots, state) {
+      const step = state.step++ % dots.length;
+      if (step === 0) return [{ dot: dots[0], ...leaderMoveTarget(dots[0]) }];
+      const target = followerMoveTarget(dots[step], dots[step - 1]);
+      return target ? [{ dot: dots[step], ...target }] : [];
     },
   },
 };
@@ -132,116 +174,104 @@ const EASING_FUNCTIONS = {
 };
 const EASING_NAMES = Object.keys(EASING_FUNCTIONS);
 
+// ---------- state ----------
 const canvas = document.getElementById("canvas");
 const context = canvas.getContext("2d");
-const formulaSelect = document.getElementById("formula-select");
+const scenarioSelect = document.getElementById("scenario-select");
 const resetButton = document.getElementById("reset-button");
 const readout = document.getElementById("readout");
+for (const [name, scenario] of Object.entries(SCENARIOS)) scenarioSelect.add(new Option(`${name} (${scenario.dotsToStart} dots)`, name));
 
-for (const [name, formula] of Object.entries(FORMULAS)) formulaSelect.add(new Option(`${name} (${formula.pointCount} points)`, name));
-
-let points = [];             // { x, y } in world units
-let activeMove = null;       // { pointIndex, fromX, fromY, toX, toY, startTime }
+let dots = [];               // { x, y } in CSS pixels, in the order they were added
+let activeMoves = [];        // { dot, fromX, fromY, toX, toY, startTime }
+let scenarioState = null;
+let started = false;
 let secondsUntilNextMove = SECONDS_BETWEEN_MOVES;
-let secondsSinceMovesStarted = 0;
+let secondsSinceStart = 0;
 let easingIndex = EASING_NAMES.indexOf("easeInOutCubic");
 let moveDurationSeconds = 0.8;
+const currentScenario = () => SCENARIOS[scenarioSelect.value];
 
-function pickRandomFormula() {
-  const names = Object.keys(FORMULAS);
-  formulaSelect.value = names[Math.floor(Math.random() * names.length)];
+function pickRandomScenario() {
+  const others = Object.keys(SCENARIOS).filter(name => name !== scenarioSelect.value);
+  scenarioSelect.value = pickRandom(others);
 }
 function startOver() {
-  points = []; activeMove = null; secondsSinceMovesStarted = 0;
+  dots = []; activeMoves = []; started = false; secondsSinceStart = 0;
+  scenarioState = currentScenario().createState();
   resetButton.classList.remove("visible");
 }
-pickRandomFormula();
-formulaSelect.addEventListener("change", startOver);
-resetButton.addEventListener("click", () => { pickRandomFormula(); startOver(); });
-
-const currentFormula = () => FORMULAS[formulaSelect.value];
-function pixelsPerUnit() { return Math.min(canvas.width, canvas.height) / 2; }
-function visibleHalfExtents() {
-  // 5% margin so points never sit exactly on the edge.
-  return [0.95 * canvas.width / 2 / pixelsPerUnit(), 0.95 * canvas.height / 2 / pixelsPerUnit()];
-}
-function worldToScreen(x, y) { return [canvas.width / 2 + x * pixelsPerUnit(), canvas.height / 2 - y * pixelsPerUnit()]; }
-function screenToWorld(sx, sy) { return [(sx - canvas.width / 2) / pixelsPerUnit(), -(sy - canvas.height / 2) / pixelsPerUnit()]; }
+scenarioSelect.value = pickRandom(Object.keys(SCENARIOS));
+startOver();
+scenarioSelect.addEventListener("change", () => { startOver(); scenarioSelect.blur(); });
+resetButton.addEventListener("click", () => { pickRandomScenario(); startOver(); });
 
 function resizeCanvas() {
   const ratio = window.devicePixelRatio || 1;
-  canvas.width = Math.round(canvas.clientWidth * ratio);
-  canvas.height = Math.round(canvas.clientHeight * ratio);
+  viewWidth = canvas.clientWidth; viewHeight = canvas.clientHeight;
+  canvas.width = Math.round(viewWidth * ratio); canvas.height = Math.round(viewHeight * ratio);
 }
 window.addEventListener("resize", resizeCanvas);
 resizeCanvas();
 
-// Left click places points until the formula has enough; after that it changes the easing curve.
+// Left click adds a dot while the scenario takes more; otherwise it changes the easing curve.
 canvas.addEventListener("pointerdown", event => {
   if (event.button !== 0) return;
-  if (points.length < currentFormula().pointCount) {
-    const ratio = window.devicePixelRatio || 1;
-    const [x, y] = screenToWorld(event.offsetX * ratio, event.offsetY * ratio);
-    points.push({ x, y });
-    secondsUntilNextMove = SECONDS_BETWEEN_MOVES;
+  const scenario = currentScenario();
+  if (!started || scenario.moreDotsAllowed) {
+    dots.push({ x: event.offsetX, y: event.offsetY });
+    if (!started && dots.length === scenario.dotsToStart) { started = true; secondsUntilNextMove = SECONDS_BETWEEN_MOVES; }
   } else {
     easingIndex = (easingIndex + 1) % EASING_NAMES.length;
   }
 });
-
 // Vertical scroll changes how long each move takes.
 canvas.addEventListener("wheel", event => {
   event.preventDefault();
   moveDurationSeconds = Math.min(1, Math.max(0.1, moveDurationSeconds - Math.sign(event.deltaY) * 0.05));
 }, { passive: false });
 
-function startRandomMove(now) {
-  const pointIndex = Math.floor(Math.random() * points.length);
-  const [xLimit, yLimit] = visibleHalfExtents();
-  const next = currentFormula().next(points, pointIndex, xLimit, yLimit);
-  const point = points[pointIndex];
-  activeMove = { pointIndex, fromX: point.x, fromY: point.y, toX: next.x, toY: next.y, startTime: now };
-}
-
+// ---------- loop ----------
 let previousFrameTime = performance.now();
 function update(now) {
   const elapsedSeconds = Math.min(0.1, (now - previousFrameTime) / 1000);
   previousFrameTime = now;
 
-  if (activeMove) {
-    const progress = Math.min(1, (now - activeMove.startTime) / 1000 / moveDurationSeconds);
-    const eased = EASING_FUNCTIONS[EASING_NAMES[easingIndex]](progress);
-    const point = points[activeMove.pointIndex];
-    point.x = activeMove.fromX + (activeMove.toX - activeMove.fromX) * eased;
-    point.y = activeMove.fromY + (activeMove.toY - activeMove.fromY) * eased;
-    if (progress >= 1) activeMove = null;
-  }
+  const easing = EASING_FUNCTIONS[EASING_NAMES[easingIndex]];
+  activeMoves = activeMoves.filter(move => {
+    const progress = Math.min(1, (now - move.startTime) / 1000 / moveDurationSeconds);
+    const eased = easing(progress);
+    move.dot.x = move.fromX + (move.toX - move.fromX) * eased;
+    move.dot.y = move.fromY + (move.toY - move.fromY) * eased;
+    return progress < 1;
+  });
 
-  if (points.length === currentFormula().pointCount) {
-    secondsSinceMovesStarted += elapsedSeconds;
-    if (secondsSinceMovesStarted >= SECONDS_BEFORE_RESET_BUTTON_APPEARS) resetButton.classList.add("visible");
+  if (started) {
+    secondsSinceStart += elapsedSeconds;
+    if (secondsSinceStart >= SECONDS_BEFORE_RESET_BUTTON_APPEARS) resetButton.classList.add("visible");
     secondsUntilNextMove -= elapsedSeconds;
     if (secondsUntilNextMove <= 0) {
       secondsUntilNextMove += SECONDS_BETWEEN_MOVES;
-      if (activeMove) { // the previous move has not finished; snap it to its end first
-        points[activeMove.pointIndex].x = activeMove.toX;
-        points[activeMove.pointIndex].y = activeMove.toY;
-      }
-      startRandomMove(now);
+      // Moves still running snap to their end before the next ones start.
+      for (const move of activeMoves) { move.dot.x = move.toX; move.dot.y = move.toY; }
+      activeMoves = currentScenario().nextMoves(dots, scenarioState).map(move => ({
+        dot: move.dot, fromX: move.dot.x, fromY: move.dot.y, toX: move.x, toY: move.y, startTime: now,
+      }));
     }
   }
-  readout.textContent = `easing ${EASING_NAMES[easingIndex]} (left click) · move ${moveDurationSeconds.toFixed(2)} s (scroll) · points ${points.length}/${currentFormula().pointCount}`;
+  const scenario = currentScenario();
+  readout.textContent = `easing ${EASING_NAMES[easingIndex]} (left click once full) · move ${moveDurationSeconds.toFixed(2)} s (scroll) · dots ${dots.length}/${scenario.dotsToStart}${scenario.moreDotsAllowed ? "+" : ""}`;
 }
 
 function draw() {
   const ratio = window.devicePixelRatio || 1;
+  context.setTransform(ratio, 0, 0, ratio, 0, 0);
   context.fillStyle = "#ffffff";
-  context.fillRect(0, 0, canvas.width, canvas.height);
+  context.fillRect(0, 0, viewWidth, viewHeight);
   context.fillStyle = "#000000";
-  for (const point of points) {
-    const [sx, sy] = worldToScreen(point.x, point.y);
+  for (const dot of dots) {
     context.beginPath();
-    context.arc(sx, sy, POINT_RADIUS_PIXELS * ratio, 0, Math.PI * 2);
+    context.arc(dot.x, dot.y, DOT_RADIUS_PIXELS, 0, Math.PI * 2);
     context.fill();
   }
 }

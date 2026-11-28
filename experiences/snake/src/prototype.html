@@ -7,33 +7,16 @@
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; background: #ffffff; font: 12px system-ui, sans-serif; }
   canvas { display: block; width: 100%; height: 100%; }
-  /* Prototype-only controls, not part of the experience. */
+  /* Prototype-only readout, not part of the experience. */
   #prototype-controls {
     position: fixed; right: 8px; bottom: 8px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
     background: #f1f1f1; border: 1px solid #c8c8c8; padding: 6px 8px; color: #333;
   }
-  #click-to-start { position: fixed; left: 8px; top: 8px; color: #888; }
 </style>
 </head>
 <body>
-<canvas id="canvas" tabindex="0"></canvas>
-<div id="click-to-start">click here, then steer with the arrow keys</div>
-<div id="prototype-controls">
-  <label>steering <select id="steering-select">
-    <option value="relativeHold">relative, hold left/right to turn</option>
-    <option value="relativeTap">relative, each tap turns 45°</option>
-    <option value="absoluteSmooth">absolute, 8 directions, smooth turn</option>
-    <option value="absoluteInstant">absolute, 4 directions, instant turn</option>
-  </select></label>
-  <label>look <select id="style-select">
-    <option value="taperedTube">tapered tube</option>
-    <option value="beads">beads</option>
-    <option value="hollowOutline">hollow outline</option>
-    <option value="blocks">blocks</option>
-    <option value="zigzag">zigzag</option>
-  </select></label>
-  <span id="readout"></span>
-</div>
+<canvas id="canvas"></canvas>
+<div id="prototype-controls"><span id="readout"></span></div>
 <script>
 // All sizes are in CSS pixels; the canvas is scaled for the device pixel ratio when drawing.
 const SNAKE_SPEED_PIXELS_PER_SECOND = 150;
@@ -52,10 +35,24 @@ const SECONDS_TO_FADE_OUT_DEAD_SNAKE = 0.6;
 const SECONDS_BEFORE_PLAYER_RESPAWN = 1.5;
 const PLAYER_COLOR = "#000000", COMPUTER_COLOR = "#9a9a9a";
 
+// Player steering: holding left or right turns at the base rate. Tapping quickly turns tighter:
+// the turn rate grows with the number of taps in the last second, and a direction keeps turning
+// for a moment after its key is released, so a run of quick taps turns smoothly, not in jerks.
+const PLAYER_BASE_TURN_RATE_RADIANS_PER_SECOND = 3.2;
+const EXTRA_TURN_RATE_PER_TAP_PER_SECOND = 0.35;  // +35% turn rate for each tap in the last second
+const MAXIMUM_TURN_RATE_MULTIPLIER = 3;
+const TURNING_CONTINUES_AFTER_RELEASE_SECONDS = 0.18;
+const TURN_RATE_SMOOTHING_PER_SECOND = 10;
+
+// Computer steering: when a computer snake has turned the same way for a whole round
+// (2π radians), its turning radius shrinks by 10%, smoothly. This breaks the endless
+// circling around a food item that sits inside its turning circle.
+const COMPUTER_BASE_TURN_RATE_RADIANS_PER_SECOND = 2.5;
+const TURNING_RADIUS_FACTOR_PER_FULL_ROUND = 0.9;
+const TURNING_RADIUS_SMOOTHING_PER_SECOND = 3;
+
 const canvas = document.getElementById("canvas");
 const context = canvas.getContext("2d");
-const steeringSelect = document.getElementById("steering-select");
-const styleSelect = document.getElementById("style-select");
 const readout = document.getElementById("readout");
 
 let viewWidth = 0, viewHeight = 0;
@@ -70,36 +67,30 @@ resizeCanvas();
 const wrapCoordinate = (value, size) => ((value % size) + size) % size;
 const wrappedDelta = (delta, size) => delta - size * Math.round(delta / size); // shortest way across a wrapped edge
 const angleDifference = (from, to) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
-function turnToward(snake, targetHeading, turnRate, elapsedSeconds) {
-  const difference = angleDifference(snake.headingRadians, targetHeading);
-  const maximumTurn = turnRate * elapsedSeconds;
-  snake.headingRadians += Math.max(-maximumTurn, Math.min(maximumTurn, difference));
-}
 
 // ---------- input ----------
-const pressedArrowKeys = new Set();
-let playerTargetHeading = 0; // used by the tap and absolute steering modes
-const ARROW_DIRECTIONS = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
-canvas.addEventListener("keydown", event => {
-  if (!ARROW_DIRECTIONS[event.key]) return;
+// Listening on the window, so no click is needed before the keys work.
+const playerTurnInput = {
+  ArrowLeft: { held: false, releasedAtSeconds: -Infinity, tapTimesSeconds: [] },
+  ArrowRight: { held: false, releasedAtSeconds: -Infinity, tapTimesSeconds: [] },
+};
+let playerCurrentTurnRate = PLAYER_BASE_TURN_RATE_RADIANS_PER_SECOND;
+const secondsNow = () => performance.now() / 1000;
+window.addEventListener("keydown", event => {
+  const input = playerTurnInput[event.key];
+  if (!input) return;
   event.preventDefault();
-  pressedArrowKeys.add(event.key);
-  const player = playerSnake();
-  if (!player || event.repeat) return;
-  if (steeringSelect.value === "relativeTap" && (event.key === "ArrowLeft" || event.key === "ArrowRight")) {
-    playerTargetHeading += (event.key === "ArrowLeft" ? -1 : 1) * Math.PI / 4;
-  }
-  if (steeringSelect.value === "absoluteInstant") {
-    const [dx, dy] = ARROW_DIRECTIONS[event.key];
-    const heading = Math.atan2(dy, dx);
-    // Turning straight back would run the head into the neck, so that key is ignored.
-    if (Math.abs(angleDifference(player.headingRadians, heading)) < Math.PI * 0.9) player.headingRadians = heading;
-  }
+  if (event.repeat) return;
+  input.held = true;
+  input.tapTimesSeconds.push(secondsNow());
 });
-canvas.addEventListener("keyup", event => pressedArrowKeys.delete(event.key));
-canvas.addEventListener("pointerdown", () => { canvas.focus(); document.getElementById("click-to-start").hidden = true; });
-steeringSelect.addEventListener("change", () => { const player = playerSnake(); if (player) playerTargetHeading = player.headingRadians; canvas.focus(); });
-styleSelect.addEventListener("change", () => canvas.focus());
+window.addEventListener("keyup", event => {
+  const input = playerTurnInput[event.key];
+  if (!input) return;
+  input.held = false;
+  input.releasedAtSeconds = secondsNow();
+});
+function isTurning(input, now) { return input.held || now - input.releasedAtSeconds < TURNING_CONTINUES_AFTER_RELEASE_SECONDS; }
 
 // ---------- world ----------
 // A snake is a head position plus body points behind it, ordered from the head to the tail.
@@ -112,6 +103,8 @@ function createSnake(headX, headY, headingRadians, bodyPoints, controlledBy) {
     deadForSeconds: null, // null while alive
     // Right after a split, the two halves touch at the cut. They ignore each other for a moment.
     splitPartner: null, splitGraceSeconds: 0,
+    // Computer only: how far it has turned in one direction without turning the other way.
+    sameDirectionTurnRadians: 0, targetTurningRadiusFactor: 1, turningRadiusFactor: 1,
   };
 }
 let snakes = [];
@@ -124,29 +117,29 @@ function spawnPlayer() {
   const bodyPoints = [];
   for (let index = 0; index < INITIAL_BODY_POINT_COUNT; index++) bodyPoints.push({ x: startX - index * BODY_POINT_SPACING_PIXELS, y: startY });
   snakes.push(createSnake(startX, startY, 0, bodyPoints, "player"));
-  playerTargetHeading = 0;
 }
 function addFood() { foods.push({ x: Math.random() * viewWidth, y: Math.random() * viewHeight }); }
 spawnPlayer();
 
 function killSnake(snake) { if (snake.deadForSeconds === null) snake.deadForSeconds = 0; }
 
-function steer(snake, elapsedSeconds) {
-  if (snake.controlledBy === "player") {
-    const mode = steeringSelect.value;
-    if (mode === "relativeHold") {
-      const turnDirection = (pressedArrowKeys.has("ArrowRight") ? 1 : 0) - (pressedArrowKeys.has("ArrowLeft") ? 1 : 0);
-      snake.headingRadians += turnDirection * 3.2 * elapsedSeconds;
-    } else if (mode === "relativeTap") {
-      turnToward(snake, playerTargetHeading, 9, elapsedSeconds);
-    } else if (mode === "absoluteSmooth") {
-      let dx = 0, dy = 0;
-      for (const key of pressedArrowKeys) { dx += ARROW_DIRECTIONS[key][0]; dy += ARROW_DIRECTIONS[key][1]; }
-      if (dx || dy) turnToward(snake, Math.atan2(dy, dx), 4, elapsedSeconds);
-    } // absoluteInstant turns in the keydown handler
-    return;
+function steerPlayer(snake, elapsedSeconds) {
+  const now = secondsNow();
+  const turnDirection = (isTurning(playerTurnInput.ArrowRight, now) ? 1 : 0) - (isTurning(playerTurnInput.ArrowLeft, now) ? 1 : 0);
+  let tapsInLastSecond = 0;
+  for (const input of Object.values(playerTurnInput)) {
+    input.tapTimesSeconds = input.tapTimesSeconds.filter(time => now - time < 1);
+    tapsInLastSecond += input.tapTimesSeconds.length;
   }
-  // Computer player: heads for the nearest food, with a slowly changing random offset.
+  // A single press is not a "quick tap", so only taps beyond the first count.
+  const multiplier = Math.min(MAXIMUM_TURN_RATE_MULTIPLIER, 1 + EXTRA_TURN_RATE_PER_TAP_PER_SECOND * Math.max(0, tapsInLastSecond - 1));
+  const targetTurnRate = PLAYER_BASE_TURN_RATE_RADIANS_PER_SECOND * multiplier;
+  playerCurrentTurnRate += (targetTurnRate - playerCurrentTurnRate) * (1 - Math.exp(-elapsedSeconds * TURN_RATE_SMOOTHING_PER_SECOND));
+  snake.headingRadians += turnDirection * playerCurrentTurnRate * elapsedSeconds;
+}
+
+function steerComputer(snake, elapsedSeconds) {
+  // Heads for the nearest food, with a slowly changing random offset.
   snake.secondsUntilWanderChange -= elapsedSeconds;
   if (snake.secondsUntilWanderChange <= 0) {
     snake.wanderOffsetRadians = (Math.random() - 0.5) * 1.6;
@@ -157,10 +150,30 @@ function steer(snake, elapsedSeconds) {
     const distance = Math.hypot(wrappedDelta(food.x - snake.headX, viewWidth), wrappedDelta(food.y - snake.headY, viewHeight));
     if (distance < nearestDistance) { nearestDistance = distance; nearestFood = food; }
   }
+  // Aiming a fixed angle off the food makes a snake orbit it, so the random offset fades out
+  // as the food gets close (full offset beyond 200 pixels, none at the food).
+  const wanderOffsetNearFood = snake.wanderOffsetRadians * Math.min(1, nearestDistance / 200);
   const targetHeading = nearestFood
-    ? Math.atan2(wrappedDelta(nearestFood.y - snake.headY, viewHeight), wrappedDelta(nearestFood.x - snake.headX, viewWidth))
+    ? Math.atan2(wrappedDelta(nearestFood.y - snake.headY, viewHeight), wrappedDelta(nearestFood.x - snake.headX, viewWidth)) + wanderOffsetNearFood
     : snake.headingRadians;
-  turnToward(snake, targetHeading + snake.wanderOffsetRadians, 2.5, elapsedSeconds);
+
+  // At a fixed speed, turning radius = speed / turn rate, so a 10% smaller radius is a turn rate divided by 0.9.
+  snake.turningRadiusFactor += (snake.targetTurningRadiusFactor - snake.turningRadiusFactor) * (1 - Math.exp(-elapsedSeconds * TURNING_RADIUS_SMOOTHING_PER_SECOND));
+  const turnRate = COMPUTER_BASE_TURN_RATE_RADIANS_PER_SECOND / snake.turningRadiusFactor;
+  const difference = angleDifference(snake.headingRadians, targetHeading);
+  const turn = Math.max(-turnRate * elapsedSeconds, Math.min(turnRate * elapsedSeconds, difference));
+  snake.headingRadians += turn;
+
+  // Track turning in one direction; turning the other way starts the count over and restores the radius.
+  if (turn !== 0 && Math.sign(turn) !== Math.sign(snake.sameDirectionTurnRadians)) {
+    snake.sameDirectionTurnRadians = 0;
+    snake.targetTurningRadiusFactor = 1;
+  }
+  snake.sameDirectionTurnRadians += turn;
+  if (Math.abs(snake.sameDirectionTurnRadians) >= 2 * Math.PI) {
+    snake.sameDirectionTurnRadians -= Math.sign(snake.sameDirectionTurnRadians) * 2 * Math.PI;
+    snake.targetTurningRadiusFactor *= TURNING_RADIUS_FACTOR_PER_FULL_ROUND;
+  }
 }
 
 function moveSnake(snake, elapsedSeconds) {
@@ -223,7 +236,9 @@ function update(elapsedSeconds) {
   while (foods.length < FOOD_ON_SCREEN) addFood();
   const livingSnakes = snakes.filter(snake => snake.deadForSeconds === null);
   for (const snake of livingSnakes) {
-    steer(snake, elapsedSeconds); moveSnake(snake, elapsedSeconds); eatFood(snake);
+    if (snake.controlledBy === "player") steerPlayer(snake, elapsedSeconds); else steerComputer(snake, elapsedSeconds);
+    moveSnake(snake, elapsedSeconds);
+    eatFood(snake);
     snake.splitGraceSeconds = Math.max(0, snake.splitGraceSeconds - elapsedSeconds);
   }
   // Hits are decided for every snake before any snake is removed, so two heads meeting both die.
@@ -243,7 +258,7 @@ function update(elapsedSeconds) {
     if (secondsUntilPlayerRespawn <= 0) { secondsUntilPlayerRespawn = null; spawnPlayer(); }
   }
   const player = playerSnake();
-  readout.textContent = `player length ${player ? player.bodyPoints.length : "dead"} · computer snakes ${snakes.filter(s => s.controlledBy === "computer" && s.deadForSeconds === null).length}`;
+  readout.textContent = `player length ${player ? player.bodyPoints.length : "dead"} · turn rate ×${(playerCurrentTurnRate / PLAYER_BASE_TURN_RATE_RADIANS_PER_SECOND).toFixed(2)} · computer snakes ${snakes.filter(s => s.controlledBy === "computer" && s.deadForSeconds === null).length}`;
 }
 
 // ---------- drawing ----------
@@ -254,70 +269,21 @@ function bodyRuns(snake) {
   allPoints.forEach((point, index) => {
     const previous = allPoints[index - 1];
     if (previous && (Math.abs(point.x - previous.x) > viewWidth / 2 || Math.abs(point.y - previous.y) > viewHeight / 2)) runs.push([]);
-    runs[runs.length - 1].push({ ...point, fractionAlongBody: index / Math.max(1, allPoints.length - 1) });
+    runs[runs.length - 1].push(point);
   });
   return runs;
 }
 
-const SNAKE_STYLES = {
-  // Thick at the head, thin at the tail.
-  taperedTube(snake, color) {
-    context.strokeStyle = color; context.lineCap = "round";
-    for (const run of bodyRuns(snake)) for (let index = 1; index < run.length; index++) {
-      context.lineWidth = SNAKE_THICKNESS_PIXELS * (1 - 0.8 * run[index].fractionAlongBody);
-      context.beginPath(); context.moveTo(run[index - 1].x, run[index - 1].y); context.lineTo(run[index].x, run[index].y); context.stroke();
-    }
-  },
-  // Separate round beads along the path, shrinking toward the tail.
-  beads(snake, color) {
-    context.fillStyle = color;
-    let index = 0;
-    for (const run of bodyRuns(snake)) for (const point of run) {
-      if (index++ % 3 !== 0) continue;
-      context.beginPath();
-      context.arc(point.x, point.y, (SNAKE_THICKNESS_PIXELS / 2) * (1 - 0.6 * point.fractionAlongBody), 0, Math.PI * 2);
-      context.fill();
-    }
-  },
-  // A hollow tube: only the outline of the body is drawn.
-  hollowOutline(snake, color) {
-    context.lineCap = "round"; context.lineJoin = "round";
-    for (const [width, strokeColor] of [[SNAKE_THICKNESS_PIXELS, color], [SNAKE_THICKNESS_PIXELS - 5, "#ffffff"]]) {
-      context.strokeStyle = strokeColor; context.lineWidth = width;
-      for (const run of bodyRuns(snake)) {
-        context.beginPath(); run.forEach((point, i) => (i ? context.lineTo(point.x, point.y) : context.moveTo(point.x, point.y))); context.stroke();
-      }
-    }
-  },
-  // A thin line zigzagging across the path, narrowing toward the tail.
-  zigzag(snake, color) {
-    context.strokeStyle = color; context.lineWidth = 2; context.lineJoin = "miter";
-    let index = 0;
-    for (const run of bodyRuns(snake)) {
-      context.beginPath();
-      for (let i = 1; i < run.length; i++) {
-        if (index++ % 3 !== 0) continue;
-        const angle = Math.atan2(run[i].y - run[i - 1].y, run[i].x - run[i - 1].x);
-        const side = (Math.floor(index / 3) % 2 ? 1 : -1) * (SNAKE_THICKNESS_PIXELS / 2) * (1 - 0.7 * run[i].fractionAlongBody);
-        const x = run[i].x - Math.sin(angle) * side, y = run[i].y + Math.cos(angle) * side;
-        i === 1 ? context.moveTo(x, y) : context.lineTo(x, y);
-      }
-      context.stroke();
-    }
-  },
-  // Square blocks turned along the path, with gaps between them.
-  blocks(snake, color) {
-    context.fillStyle = color;
-    let index = 0;
-    for (const run of bodyRuns(snake)) for (let i = 1; i < run.length; i++) {
-      if (index++ % 4 !== 0) continue;
-      const angle = Math.atan2(run[i].y - run[i - 1].y, run[i].x - run[i - 1].x);
-      const size = SNAKE_THICKNESS_PIXELS * 1.1;
-      context.save(); context.translate(run[i].x, run[i].y); context.rotate(angle);
-      context.fillRect(-size / 2, -size / 2, size * 0.75, size); context.restore();
-    }
-  },
-};
+// Solid body of even thickness with round ends.
+function drawSnake(snake, color) {
+  context.strokeStyle = color; context.lineWidth = SNAKE_THICKNESS_PIXELS;
+  context.lineCap = "round"; context.lineJoin = "round";
+  for (const run of bodyRuns(snake)) {
+    context.beginPath();
+    run.forEach((point, index) => (index ? context.lineTo(point.x, point.y) : context.moveTo(point.x, point.y)));
+    context.stroke();
+  }
+}
 
 function draw() {
   const ratio = window.devicePixelRatio || 1;
@@ -327,10 +293,9 @@ function draw() {
   context.fillRect(0, 0, viewWidth, viewHeight);
   context.fillStyle = "#000000";
   for (const food of foods) { context.beginPath(); context.arc(food.x, food.y, FOOD_RADIUS_PIXELS, 0, Math.PI * 2); context.fill(); }
-  const drawStyle = SNAKE_STYLES[styleSelect.value];
   for (const snake of snakes) {
     context.globalAlpha = snake.deadForSeconds === null ? 1 : Math.max(0, 1 - snake.deadForSeconds / SECONDS_TO_FADE_OUT_DEAD_SNAKE);
-    drawStyle(snake, snake.controlledBy === "player" ? PLAYER_COLOR : COMPUTER_COLOR);
+    drawSnake(snake, snake.controlledBy === "player" ? PLAYER_COLOR : COMPUTER_COLOR);
   }
   context.globalAlpha = 1;
 }

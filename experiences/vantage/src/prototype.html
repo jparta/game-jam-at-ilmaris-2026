@@ -17,30 +17,44 @@
 <body>
 <canvas id="canvas"></canvas>
 <div id="prototype-controls">
-  <label>max density <input id="max-density-input" type="range" min="0.01" max="0.5" step="0.01" value="0.15"></label>
+  <label>density measure <select id="density-measure-select">
+    <option value="summedAreas">current: summed dot areas</option>
+    <option value="coveredShare">A: covered share, overlaps once</option>
+    <option value="coveredShareAndLocal">A+C: half covered share, half local</option>
+  </select></label>
   <span id="readout"></span>
 </div>
 <script>
-// Density = the fraction of the screen covered by dots (sum of dot areas on screen divided by
-// the screen area, overlaps counted twice). Zooming out shrinks every dot on screen, which lowers it.
+// Mouse: left click places a dot, right click turns automatic adding on or off,
+// vertical scroll changes the maximum density, horizontal scroll changes how many
+// dots per second automatic adding places. Dots always appear at the same size.
 //
-// Mouse: right click places a dot, left click turns automatic adding on or off,
-// vertical scroll changes the size new dots appear at (both ways of adding),
-// horizontal scroll changes how many dots per second automatic adding places.
-const MINIMUM_DOT_RADIUS_PIXELS = 4, MAXIMUM_DOT_RADIUS_PIXELS = 80;
+// The view zooms so that the density sits at the maximum: out when it is over, back in
+// (never past the starting zoom) when it is under, for example after the maximum is raised.
+const DOT_RADIUS_WHEN_ADDED_PIXELS = 24;
+const MINIMUM_MAXIMUM_DENSITY = 0.02, MAXIMUM_MAXIMUM_DENSITY = 0.6;
 const MINIMUM_DOTS_PER_SECOND = 0.25, MAXIMUM_DOTS_PER_SECOND = 20;
-const ZOOM_SMOOTHING_PER_SECOND = 6;
+const ZOOM_SMOOTHING_PER_SECOND = 4;
+// Covered share is measured on a small offscreen copy of the screen, this many times smaller.
+const COVERAGE_SAMPLE_DOWNSCALE = 4;
+// Local density (measure C): covered share inside a square around the newest dot,
+// with sides this fraction of the screen's shorter side.
+const LOCAL_WINDOW_FRACTION = 0.3;
 
 const canvas = document.getElementById("canvas");
 const context = canvas.getContext("2d");
-const maxDensityInput = document.getElementById("max-density-input");
+const densityMeasureSelect = document.getElementById("density-measure-select");
 const readout = document.getElementById("readout");
+const coverageCanvas = document.createElement("canvas");
+const coverageContext = coverageCanvas.getContext("2d", { willReadFrequently: true });
 
 let viewWidth = 0, viewHeight = 0;
 function resizeCanvas() {
   const ratio = window.devicePixelRatio || 1;
   viewWidth = canvas.clientWidth; viewHeight = canvas.clientHeight;
   canvas.width = Math.round(viewWidth * ratio); canvas.height = Math.round(viewHeight * ratio);
+  coverageCanvas.width = Math.ceil(viewWidth / COVERAGE_SAMPLE_DOWNSCALE);
+  coverageCanvas.height = Math.ceil(viewHeight / COVERAGE_SAMPLE_DOWNSCALE);
 }
 window.addEventListener("resize", resizeCanvas);
 resizeCanvas();
@@ -50,12 +64,13 @@ let dots = []; // { x, y, radiusInWorldUnits }
 let zoom = 1;
 let automaticAddingOn = false;
 let dotsPerSecond = 2;
-let newDotRadiusPixels = 24;
+let maximumDensity = 0.15;
 let secondsUntilNextDot = 0;
+const clamp = (value, minimum, maximum) => Math.min(maximum, Math.max(minimum, value));
 
 function addDot(worldX, worldY) {
   // Same on-screen size at the moment of adding, whatever the zoom is.
-  dots.push({ x: worldX, y: worldY, radiusInWorldUnits: newDotRadiusPixels / zoom });
+  dots.push({ x: worldX, y: worldY, radiusInWorldUnits: DOT_RADIUS_WHEN_ADDED_PIXELS / zoom });
 }
 function addDotAtRandomVisiblePosition() {
   const halfVisibleWidth = viewWidth / 2 / zoom, halfVisibleHeight = viewHeight / 2 / zoom;
@@ -64,36 +79,76 @@ function addDotAtRandomVisiblePosition() {
 
 canvas.addEventListener("contextmenu", event => event.preventDefault());
 canvas.addEventListener("pointerdown", event => {
-  if (event.button === 2) addDot((event.offsetX - viewWidth / 2) / zoom, (event.offsetY - viewHeight / 2) / zoom);
-  if (event.button === 0) { automaticAddingOn = !automaticAddingOn; secondsUntilNextDot = 0; }
+  if (event.button === 0) addDot((event.offsetX - viewWidth / 2) / zoom, (event.offsetY - viewHeight / 2) / zoom);
+  if (event.button === 2) { automaticAddingOn = !automaticAddingOn; secondsUntilNextDot = 0; }
 });
 canvas.addEventListener("wheel", event => {
   event.preventDefault();
   // Each scroll step scales the value by 10%, so the change feels the same at small and large values.
-  if (event.deltaY) newDotRadiusPixels = clamp(newDotRadiusPixels * (event.deltaY < 0 ? 1.1 : 1 / 1.1), MINIMUM_DOT_RADIUS_PIXELS, MAXIMUM_DOT_RADIUS_PIXELS);
+  if (event.deltaY) maximumDensity = clamp(maximumDensity * (event.deltaY < 0 ? 1.1 : 1 / 1.1), MINIMUM_MAXIMUM_DENSITY, MAXIMUM_MAXIMUM_DENSITY);
   if (event.deltaX) dotsPerSecond = clamp(dotsPerSecond * (event.deltaX > 0 ? 1.1 : 1 / 1.1), MINIMUM_DOTS_PER_SECOND, MAXIMUM_DOTS_PER_SECOND);
 }, { passive: false });
-const clamp = (value, minimum, maximum) => Math.min(maximum, Math.max(minimum, value));
+densityMeasureSelect.addEventListener("change", () => densityMeasureSelect.blur());
 
-function screenDensityAtZoom(zoomLevel) {
+const toScreenX = worldX => viewWidth / 2 + worldX * zoom;
+const toScreenY = worldY => viewHeight / 2 + worldY * zoom;
+
+// Current measure: the dots' on-screen areas added up, overlaps counted twice, divided by the screen area.
+function summedAreasDensity() {
   let coveredArea = 0;
-  for (const dot of dots) coveredArea += Math.PI * (dot.radiusInWorldUnits * zoomLevel) ** 2;
+  for (const dot of dots) coveredArea += Math.PI * (dot.radiusInWorldUnits * zoom) ** 2;
   return coveredArea / (viewWidth * viewHeight);
 }
 
+// Draws the dots onto the small offscreen canvas and returns its pixels' alpha values.
+function sampleCoverage() {
+  const scale = 1 / COVERAGE_SAMPLE_DOWNSCALE;
+  coverageContext.setTransform(1, 0, 0, 1, 0, 0);
+  coverageContext.clearRect(0, 0, coverageCanvas.width, coverageCanvas.height);
+  coverageContext.fillStyle = "#000";
+  for (const dot of dots) {
+    coverageContext.beginPath();
+    coverageContext.arc(toScreenX(dot.x) * scale, toScreenY(dot.y) * scale, Math.max(0.3, dot.radiusInWorldUnits * zoom * scale), 0, Math.PI * 2);
+    coverageContext.fill();
+  }
+  return coverageContext.getImageData(0, 0, coverageCanvas.width, coverageCanvas.height).data;
+}
+// Share of covered samples inside a rectangle of the offscreen canvas (in its own pixels).
+function coveredShareIn(pixels, left, top, right, bottom) {
+  const width = coverageCanvas.width;
+  left = Math.max(0, Math.floor(left)); top = Math.max(0, Math.floor(top));
+  right = Math.min(width, Math.ceil(right)); bottom = Math.min(coverageCanvas.height, Math.ceil(bottom));
+  let covered = 0, total = 0;
+  for (let y = top; y < bottom; y++) for (let x = left; x < right; x++) { total++; if (pixels[(y * width + x) * 4 + 3] > 127) covered++; }
+  return total ? covered / total : 0;
+}
+
+function measureDensity() {
+  const measure = densityMeasureSelect.value;
+  if (measure === "summedAreas") return summedAreasDensity();
+  const pixels = sampleCoverage();
+  const wholeScreen = coveredShareIn(pixels, 0, 0, coverageCanvas.width, coverageCanvas.height);
+  if (measure === "coveredShare" || !dots.length) return wholeScreen;
+  const newest = dots[dots.length - 1];
+  const halfWindow = LOCAL_WINDOW_FRACTION * Math.min(coverageCanvas.width, coverageCanvas.height) / 2;
+  const centerX = toScreenX(newest.x) / COVERAGE_SAMPLE_DOWNSCALE, centerY = toScreenY(newest.y) / COVERAGE_SAMPLE_DOWNSCALE;
+  const local = coveredShareIn(pixels, centerX - halfWindow, centerY - halfWindow, centerX + halfWindow, centerY + halfWindow);
+  return 0.5 * wholeScreen + 0.5 * local;
+}
+
+let lastMeasuredDensity = 0;
 function update(elapsedSeconds) {
   if (automaticAddingOn) {
     secondsUntilNextDot -= elapsedSeconds;
     while (secondsUntilNextDot <= 0) { addDotAtRandomVisiblePosition(); secondsUntilNextDot += 1 / dotsPerSecond; }
   }
-  // Covered area grows with zoom squared, so this zoom puts the density exactly at the maximum.
-  const maximumDensity = Number(maxDensityInput.value);
-  const density = screenDensityAtZoom(zoom);
-  if (density > maximumDensity) {
-    const zoomAtMaximumDensity = zoom * Math.sqrt(maximumDensity / density);
-    zoom += (zoomAtMaximumDensity - zoom) * (1 - Math.exp(-elapsedSeconds * ZOOM_SMOOTHING_PER_SECOND));
-  }
-  readout.textContent = `auto ${automaticAddingOn ? "on" : "off"} (left click) · ${dotsPerSecond.toFixed(2)} dots/s (horizontal scroll) · new dot radius ${newDotRadiusPixels.toFixed(0)} px (vertical scroll) · dots ${dots.length} · density ${screenDensityAtZoom(zoom).toFixed(3)} · zoom ${zoom.toFixed(3)}`;
+  // Dot areas on screen grow with zoom squared, so this zoom puts the density at the maximum
+  // (exactly for the summed areas, approximately for the covered-share measures).
+  lastMeasuredDensity = measureDensity();
+  const zoomAtMaximumDensity = lastMeasuredDensity > 0 ? zoom * Math.sqrt(maximumDensity / lastMeasuredDensity) : 1;
+  const targetZoom = Math.min(1, zoomAtMaximumDensity);
+  zoom += (targetZoom - zoom) * (1 - Math.exp(-elapsedSeconds * ZOOM_SMOOTHING_PER_SECOND));
+  readout.textContent = `auto ${automaticAddingOn ? "on" : "off"} (right click) · ${dotsPerSecond.toFixed(2)} dots/s (horizontal scroll) · max density ${maximumDensity.toFixed(3)} (vertical scroll) · density ${lastMeasuredDensity.toFixed(3)} · dots ${dots.length} · zoom ${zoom.toFixed(3)}`;
 }
 
 function draw() {
@@ -106,7 +161,7 @@ function draw() {
     const screenRadius = dot.radiusInWorldUnits * zoom;
     if (screenRadius < 0.15) continue;
     context.beginPath();
-    context.arc(viewWidth / 2 + dot.x * zoom, viewHeight / 2 + dot.y * zoom, Math.max(screenRadius, 0.5), 0, Math.PI * 2);
+    context.arc(toScreenX(dot.x), toScreenY(dot.y), Math.max(screenRadius, 0.5), 0, Math.PI * 2);
     context.fill();
   }
 }

@@ -17,35 +17,46 @@
     position: fixed; right: 8px; bottom: 8px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
     background: #f1f1f1; border: 1px solid #c8c8c8; padding: 6px 8px; color: #333; max-width: 60%;
   }
-  #click-to-start { position: fixed; left: 8px; top: 8px; color: #888; }
 </style>
 </head>
 <body>
-<canvas id="canvas" tabindex="0"></canvas>
-<div id="click-to-start">click here, type an English word, press Enter; scroll to change depth</div>
+<canvas id="canvas"></canvas>
 <div id="credit">Translations: <a href="https://en.wiktionary.org/" target="_blank" rel="noopener">Wiktionary contributors</a>, <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a></div>
 <div id="prototype-controls">
+  <label>layout <select id="layout-select"><option value="tree">tree</option><option value="network">network</option></select></label>
   <label>languages <input id="languages-input" value="fi de fr" size="10"></label>
   <label>seconds per node <input id="node-interval-input" type="range" min="0.03" max="0.5" step="0.01" value="0.12"></label>
   <span id="readout"></span>
 </div>
 <script>
+// Cambria is installed with Windows and Microsoft Office; it is not loaded from the web.
+// Where it is missing, Georgia (another serif) is used.
+const WORD_FONT_FAMILY = "Cambria, Georgia, 'Times New Roman', serif";
+const wordFont = sizePixels => `bold ${sizePixels}px ${WORD_FONT_FAMILY}`;
+
 // ---------- Wiktionary ----------
 // Everything comes from the English Wiktionary through its public API (origin=* allows requests
 // from any website without logging in). English words: their "Translations" tables.
 // Words in other languages: the English glosses in their definitions, in that language's section.
 const WIKTIONARY_API = "https://en.wiktionary.org/w/api.php";
+// Wikimedia asks browser code to identify itself with this header (browsers can't set User-Agent).
+const API_USER_AGENT = "MapOfMeaning/0.1 (browser game prototype)";
 const LANGUAGE_NAMES = {
-  fi: "Finnish", sv: "Swedish", de: "German", fr: "French", es: "Spanish", it: "Italian",
+  en: "English", fi: "Finnish", sv: "Swedish", de: "German", fr: "French", es: "Spanish", it: "Italian",
   nl: "Dutch", et: "Estonian", pt: "Portuguese", da: "Danish", no: "Norwegian", nb: "Norwegian Bokmål", pl: "Polish",
 };
 const MAXIMUM_TRANSLATIONS_PER_LANGUAGE = 2; // first translation from each of the first two sense tables
 const MAXIMUM_ENGLISH_GLOSSES = 3;
-const MAXIMUM_PARALLEL_REQUESTS = 3;
+const MAXIMUM_PARALLEL_REQUESTS = 3;         // Wikimedia asks for 3 or fewer at once
+const MINIMUM_BACKOFF_SECONDS = 5;           // when rate limited without a Retry-After header
 
 const wikitextCache = new Map(); // page title -> Promise<string | null>
 let requestsInFlight = 0;
 const waitingRequests = [];
+let pausedUntilMilliseconds = 0;  // set when Wikimedia answers 429 (too many requests)
+let rateLimitedResponseCount = 0;
+const sleep = milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds));
+
 async function fetchWikitext(title) {
   if (wikitextCache.has(title)) return wikitextCache.get(title);
   const promise = (async () => {
@@ -53,9 +64,25 @@ async function fetchWikitext(title) {
     requestsInFlight++;
     try {
       const url = `${WIKTIONARY_API}?action=parse&page=${encodeURIComponent(title)}&prop=wikitext&format=json&formatversion=2&redirects=1&origin=*`;
-      const response = await fetch(url);
-      const body = await response.json();
-      return body.parse ? body.parse.wikitext : null;
+      for (let attempt = 0; attempt < 4; attempt++) {
+        const waitMilliseconds = pausedUntilMilliseconds - Date.now();
+        if (waitMilliseconds > 0) await sleep(waitMilliseconds);
+        const response = await fetch(url, { headers: { "Api-User-Agent": API_USER_AGENT } });
+        if (response.status === 429 || response.status === 503) {
+          rateLimitedResponseCount++;
+          const retryAfterSeconds = Number(response.headers.get("Retry-After")) || MINIMUM_BACKOFF_SECONDS * 2 ** attempt;
+          pausedUntilMilliseconds = Math.max(pausedUntilMilliseconds, Date.now() + retryAfterSeconds * 1000);
+          continue;
+        }
+        const body = await response.json();
+        if (body.error && body.error.code === "ratelimited") {
+          rateLimitedResponseCount++;
+          pausedUntilMilliseconds = Math.max(pausedUntilMilliseconds, Date.now() + MINIMUM_BACKOFF_SECONDS * 2 ** attempt * 1000);
+          continue;
+        }
+        return body.parse ? body.parse.wikitext : null;
+      }
+      return null;
     } catch (error) {
       return null;
     } finally {
@@ -75,10 +102,10 @@ function languageSection(wikitext, languageName) {
   const end = rest.search(/^==[^=]/m);
   return end === -1 ? rest : rest.slice(0, end);
 }
-
 function cleanWord(text) { return text.replace(/\[\[|\]\]/g, "").trim(); }
+const chosenLanguageCodes = () => languagesInput.value.split(/[\s,]+/).filter(code => code && code !== "en");
 
-async function translationsOfEnglishWord(word, languageCodes) {
+async function translationsOfEnglishWord(word) {
   const wikitext = await fetchWikitext(word);
   if (!wikitext) return [];
   let englishSection = languageSection(wikitext, "English");
@@ -91,7 +118,7 @@ async function translationsOfEnglishWord(word, languageCodes) {
   const results = [];
   // One sense table = from {{trans-top...}} to {{trans-bottom}}. Unchecked tables ({{checktrans-top}}) are skipped.
   const senseTables = englishSection.match(/\{\{trans-top[\s\S]*?\{\{trans-bottom\}\}/g) || [];
-  for (const languageCode of languageCodes) {
+  for (const languageCode of chosenLanguageCodes()) {
     const wordsForLanguage = [];
     for (const table of senseTables) {
       const match = table.match(new RegExp(`\\{\\{tt?\\+?\\|${languageCode}\\|([^|}]+)`));
@@ -128,19 +155,30 @@ async function englishGlossesOfWord(word, languageCode, followedInflection = fal
   return glosses.slice(0, MAXIMUM_ENGLISH_GLOSSES).map(gloss => ({ language: "en", word: gloss }));
 }
 
-// ---------- tree ----------
-// World layout: the root word ends at world x = 0, y = 0; the tree fans out to the right.
+const neighboursOf = (word, language) => (language === "en" ? translationsOfEnglishWord(word) : englishGlossesOfWord(word, language));
+
+// The typed word's language: English if its page has English translation tables, otherwise the
+// first chosen language whose section exists on the page. null when the word is not found.
+async function detectLanguage(word) {
+  const wikitext = await fetchWikitext(word);
+  if (!wikitext) return null;
+  if (/\{\{trans-top|\{\{see translation subpage/.test(languageSection(wikitext, "English"))) return "en";
+  for (const code of chosenLanguageCodes()) if (languageSection(wikitext, LANGUAGE_NAMES[code] || code)) return code;
+  return null;
+}
+
+// ---------- shared state ----------
 const ROOT_FONT_SIZE = 56;
 const FONT_SIZE_BY_DEPTH = [ROOT_FONT_SIZE, 30, 26, 22, 20, 18, 16, 15, 14];
-const COLUMN_WIDTH = 240;
-const FIRST_COLUMN_GAP = 70;
-const LEAF_ROW_HEIGHT = 34;
-const VIEW_MARGIN_PIXELS = 40;
+const fontSizeForDepth = depth => FONT_SIZE_BY_DEPTH[Math.min(depth, FONT_SIZE_BY_DEPTH.length - 1)];
+const VIEW_MARGIN_FRACTION = 0.05;            // labels stay at least 5% of the view away from its edges
 const TYPED_WORD_RIGHT_EDGE_FRACTION = { x: 0.35, y: 0.5 };
 const MINIMUM_DEPTH = 1, MAXIMUM_DEPTH = 8;
+const NOT_FOUND_FLASH_SECONDS = 0.8;
 
 const canvas = document.getElementById("canvas");
 const context = canvas.getContext("2d");
+const layoutSelect = document.getElementById("layout-select");
 const languagesInput = document.getElementById("languages-input");
 const nodeIntervalInput = document.getElementById("node-interval-input");
 const readout = document.getElementById("readout");
@@ -155,11 +193,16 @@ window.addEventListener("resize", resizeCanvas);
 resizeCanvas();
 
 let typedWord = "";
-let rootNode = null;
+let lookingUpTypedWord = false;
+let notFoundFlashSeconds = 0;
+let rootNode = null;             // tree mode: the root; network mode: the starting node
+let networkNodesByKey = new Map(); // network mode only: "language|word" -> node
+let networkEdges = [];             // network mode only: [nodeA, nodeB]
 let depthLimit = 3;
 let revealQueue = [];            // nodes waiting to appear, in breadth-first order
 let secondsUntilNextReveal = 0;
 let cameraScale = 1, cameraCenterX = 0, cameraCenterY = 0;
+let startCount = 0;              // changes on every new word, so late answers for an old word are ignored
 resetCamera();
 
 function resetCamera() {
@@ -167,107 +210,174 @@ function resetCamera() {
   cameraCenterX = viewWidth / 2 - viewWidth * TYPED_WORD_RIGHT_EDGE_FRACTION.x;
   cameraCenterY = viewHeight / 2 - viewHeight * TYPED_WORD_RIGHT_EDGE_FRACTION.y;
 }
+const isNetworkMode = () => layoutSelect.value === "network";
+const nodeKey = (word, language) => `${language}|${word.toLowerCase()}`;
 
 function createNode(word, language, parent) {
   return {
     word, language, parent, depth: parent ? parent.depth + 1 : 0,
     children: [], childrenRequested: false, revealed: false,
-    x: 0, y: 0, shownX: null, shownY: null, // shownX/Y ease toward x/y when the layout reflows
+    x: 0, y: 0, shownX: null, shownY: null, // tree: shownX/Y ease toward x/y when the layout reflows
+    velocityX: 0, velocityY: 0,              // network: force-directed layout
   };
 }
 const isVisible = node => node.revealed && node.depth <= depthLimit;
-const ancestorsInclude = (node, word, language) => {
+function forEachVisible(callback) {
+  if (isNetworkMode()) { for (const node of networkNodesByKey.values()) if (isVisible(node)) callback(node); return; }
+  (function visit(node) { if (!isVisible(node)) return; callback(node); node.children.forEach(visit); })(rootNode);
+}
+function ancestorsInclude(node, word, language) {
   for (let current = node; current; current = current.parent) {
     if (current.word.toLowerCase() === word.toLowerCase() && current.language === language) return true;
   }
   return false;
-};
+}
 
 async function requestChildren(node) {
   if (node.childrenRequested || node.depth >= depthLimit) return;
   node.childrenRequested = true;
-  const languageCodes = languagesInput.value.split(/[\s,]+/).filter(Boolean);
-  const found = node.language === "en"
-    ? await translationsOfEnglishWord(node.word, languageCodes)
-    : await englishGlossesOfWord(node.word, node.language);
-  if (node !== rootNode && !isInCurrentTree(node)) return; // a new word was typed meanwhile
+  const startCountAtRequest = startCount;
+  const found = await neighboursOf(node.word, node.language);
+  if (startCountAtRequest !== startCount) return; // a new word was typed meanwhile
   for (const { word, language } of found) {
-    if (ancestorsInclude(node, word, language)) continue; // no cycles back to a word already on this branch
-    const child = createNode(word, language, node);
-    node.children.push(child);
-    revealQueue.push(child);
+    if (isNetworkMode()) {
+      // One node per word and language; a translation to a word already shown only adds a line.
+      const key = nodeKey(word, language);
+      let neighbour = networkNodesByKey.get(key);
+      if (!neighbour) {
+        neighbour = createNode(word, language, node);
+        neighbour.x = node.x + (Math.random() - 0.5) * 40; neighbour.y = node.y + (Math.random() - 0.5) * 40;
+        networkNodesByKey.set(key, neighbour);
+        revealQueue.push(neighbour);
+      }
+      const alreadyLinked = networkEdges.some(([a, b]) => (a === node && b === neighbour) || (a === neighbour && b === node));
+      if (neighbour !== node && !alreadyLinked) networkEdges.push([node, neighbour]);
+    } else {
+      if (ancestorsInclude(node, word, language)) continue; // no cycles back to a word already on this branch
+      const child = createNode(word, language, node);
+      node.children.push(child);
+      revealQueue.push(child);
+    }
   }
-  sortRevealQueue();
+  revealQueue.sort((a, b) => a.depth - b.depth);
 }
-function isInCurrentTree(node) { let current = node; while (current.parent) current = current.parent; return current === rootNode; }
-function sortRevealQueue() { revealQueue.sort((a, b) => a.depth - b.depth); }
 
-function startTree(word) {
-  rootNode = createNode(word, "en", null);
+async function startWithTypedWord() {
+  const word = typedWord.trim();
+  lookingUpTypedWord = true;
+  const language = await detectLanguage(word);
+  lookingUpTypedWord = false;
+  if (!language) { notFoundFlashSeconds = NOT_FOUND_FLASH_SECONDS; return; }
+  startCount++;
+  revealQueue = []; networkNodesByKey = new Map(); networkEdges = [];
+  rootNode = createNode(word, language, null);
   rootNode.revealed = true;
-  revealQueue = [];
+  if (isNetworkMode()) networkNodesByKey.set(nodeKey(word, language), rootNode);
   requestChildren(rootNode);
 }
+function clearToTyping() { startCount++; rootNode = null; revealQueue = []; networkNodesByKey = new Map(); networkEdges = []; typedWord = ""; resetCamera(); }
 
 function changeDepthLimit(newLimit) {
   depthLimit = Math.max(MINIMUM_DEPTH, Math.min(MAXIMUM_DEPTH, newLimit));
   if (!rootNode) return;
-  // Leaves inside the new limit may now need children.
-  (function visit(node) {
-    if (!isVisible(node)) return;
-    if (!node.childrenRequested) requestChildren(node);
-    node.children.forEach(visit);
-  })(rootNode);
+  // Visible nodes inside the new limit may now need children.
+  forEachVisible(node => { if (!node.childrenRequested) requestChildren(node); });
 }
 
 // ---------- input ----------
-canvas.addEventListener("pointerdown", () => { canvas.focus(); document.getElementById("click-to-start").hidden = true; });
-canvas.addEventListener("keydown", event => {
-  if (rootNode && event.key.length === 1) { rootNode = null; revealQueue = []; typedWord = ""; resetCamera(); } // typing again starts over
-  if (event.key === "Enter" && typedWord.trim() && !rootNode) startTree(typedWord.trim());
+// Listening on the window, so typing works without clicking first.
+window.addEventListener("keydown", event => {
+  if (event.target.closest && event.target.closest("#prototype-controls")) return; // typing into the prototype's own controls
+  if (event.ctrlKey || event.metaKey || event.altKey) return;
+  if (rootNode && event.key.length === 1) clearToTyping(); // typing again starts over
+  if (event.key === "Enter" && typedWord.trim() && !rootNode && !lookingUpTypedWord) startWithTypedWord();
   else if (event.key === "Backspace" && !rootNode) typedWord = typedWord.slice(0, -1);
   else if (event.key.length === 1) typedWord += event.key;
+  else return;
   event.preventDefault();
 });
-canvas.addEventListener("wheel", event => {
+window.addEventListener("wheel", event => {
   event.preventDefault();
   if (event.deltaY) changeDepthLimit(depthLimit + (event.deltaY < 0 ? 1 : -1));
 }, { passive: false });
+layoutSelect.addEventListener("change", () => { clearToTyping(); layoutSelect.blur(); });
 
-// ---------- layout and camera ----------
-function measureNodeWidth(node) {
-  context.font = FONT_SIZE_BY_DEPTH[Math.min(node.depth, FONT_SIZE_BY_DEPTH.length - 1)] + "px system-ui, sans-serif";
-  return context.measureText(node.word).width;
-}
-function layoutVisibleTree() {
+// ---------- tree layout ----------
+const TREE_COLUMN_WIDTH = 240;
+const TREE_FIRST_COLUMN_GAP = 70;
+const TREE_LEAF_ROW_HEIGHT = 34;
+function measureNodeWidth(node) { context.font = wordFont(fontSizeForDepth(node.depth)); return context.measureText(node.word).width; }
+
+function layoutTree() {
   let nextLeafRow = 0;
   (function place(node) {
-    node.x = node.depth === 0 ? 0 : FIRST_COLUMN_GAP + (node.depth - 1) * COLUMN_WIDTH;
+    node.x = node.depth === 0 ? 0 : TREE_FIRST_COLUMN_GAP + (node.depth - 1) * TREE_COLUMN_WIDTH;
     const visibleChildren = node.children.filter(isVisible);
-    if (!visibleChildren.length) { node.y = nextLeafRow++ * LEAF_ROW_HEIGHT; return; }
+    if (!visibleChildren.length) { node.y = nextLeafRow++ * TREE_LEAF_ROW_HEIGHT; return; }
     visibleChildren.forEach(place);
     node.y = (visibleChildren[0].y + visibleChildren[visibleChildren.length - 1].y) / 2;
   })(rootNode);
   const rootY = rootNode.y;
-  forEachVisible(node => { node.y -= rootY; if (node.shownX === null) { node.shownX = node.parent ? node.parent.shownX : node.x; node.shownY = node.parent ? node.parent.shownY : node.y; } });
+  forEachVisible(node => {
+    node.y -= rootY;
+    if (node.shownX === null) { node.shownX = node.parent ? node.parent.shownX : node.x; node.shownY = node.parent ? node.parent.shownY : node.y; }
+  });
 }
-function forEachVisible(callback) { (function visit(node) { if (!isVisible(node)) return; callback(node); node.children.forEach(visit); })(rootNode); }
 
+// ---------- network layout ----------
+// Force-directed: every pair of nodes pushes apart, every line pulls its ends toward a set length.
+// The starting word stays fixed at the origin.
+const NETWORK_EDGE_LENGTH = 150;
+const NETWORK_REPULSION = 9000;
+const NETWORK_SPRING = 0.04;
+const NETWORK_DAMPING = 0.85;
+function stepNetworkLayout() {
+  const nodes = []; forEachVisible(node => nodes.push(node));
+  for (let a = 0; a < nodes.length; a++) for (let b = a + 1; b < nodes.length; b++) {
+    const dx = nodes[b].x - nodes[a].x, dy = nodes[b].y - nodes[a].y;
+    const distanceSquared = Math.max(100, dx * dx + dy * dy), distance = Math.sqrt(distanceSquared);
+    const force = NETWORK_REPULSION / distanceSquared;
+    nodes[a].velocityX -= dx / distance * force; nodes[a].velocityY -= dy / distance * force;
+    nodes[b].velocityX += dx / distance * force; nodes[b].velocityY += dy / distance * force;
+  }
+  for (const [a, b] of networkEdges) {
+    if (!isVisible(a) || !isVisible(b)) continue;
+    const dx = b.x - a.x, dy = b.y - a.y, distance = Math.max(1, Math.hypot(dx, dy));
+    const force = (distance - NETWORK_EDGE_LENGTH) * NETWORK_SPRING;
+    a.velocityX += dx / distance * force; a.velocityY += dy / distance * force;
+    b.velocityX -= dx / distance * force; b.velocityY -= dy / distance * force;
+  }
+  for (const node of nodes) {
+    if (node === rootNode) { node.x = 0; node.y = 0; node.velocityX = node.velocityY = 0; }
+    node.velocityX *= NETWORK_DAMPING; node.velocityY *= NETWORK_DAMPING;
+    node.x += node.velocityX; node.y += node.velocityY;
+    node.shownX = node.x; node.shownY = node.y;
+  }
+}
+
+// ---------- camera ----------
+function nodeBounds(node) {
+  const width = measureNodeWidth(node) + (node.depth > 0 ? 24 : 0); // room for the language code
+  const halfHeight = fontSizeForDepth(node.depth) * 0.7;
+  let left;
+  if (isNetworkMode()) left = node.shownX - width / 2;
+  else left = node.depth === 0 ? node.shownX - width : node.shownX;
+  return { left, right: left + width, top: node.shownY - halfHeight, bottom: node.shownY + halfHeight };
+}
 function updateCamera(elapsedSeconds) {
   let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
   forEachVisible(node => {
-    const width = measureNodeWidth(node);
-    const left = node.depth === 0 ? node.x - width : node.x;
-    const halfHeight = FONT_SIZE_BY_DEPTH[Math.min(node.depth, FONT_SIZE_BY_DEPTH.length - 1)] * 0.7;
-    minX = Math.min(minX, left); maxX = Math.max(maxX, left + width + 20);
-    minY = Math.min(minY, node.y - halfHeight); maxY = Math.max(maxY, node.y + halfHeight);
+    const bounds = nodeBounds(node);
+    minX = Math.min(minX, bounds.left); maxX = Math.max(maxX, bounds.right);
+    minY = Math.min(minY, bounds.top); maxY = Math.max(maxY, bounds.bottom);
   });
-  const fittingScale = Math.min(1, (viewWidth - 2 * VIEW_MARGIN_PIXELS) / (maxX - minX), (viewHeight - 2 * VIEW_MARGIN_PIXELS) / (maxY - minY));
+  const marginX = viewWidth * VIEW_MARGIN_FRACTION, marginY = viewHeight * VIEW_MARGIN_FRACTION;
+  const fittingScale = Math.min(1, (viewWidth - 2 * marginX) / (maxX - minX), (viewHeight - 2 * marginY) / (maxY - minY));
   const smoothing = 1 - Math.exp(-elapsedSeconds * 4);
   cameraScale += (fittingScale - cameraScale) * smoothing;
-  // Keep the tree in view: pan only as far as needed while it fits, otherwise center it.
-  const halfVisibleWidth = (viewWidth / 2 - VIEW_MARGIN_PIXELS) / cameraScale;
-  const halfVisibleHeight = (viewHeight / 2 - VIEW_MARGIN_PIXELS) / cameraScale;
+  // Keep everything in view: pan only as far as needed while it fits, otherwise center it.
+  const halfVisibleWidth = (viewWidth / 2 - marginX) / cameraScale;
+  const halfVisibleHeight = (viewHeight / 2 - marginY) / cameraScale;
   const wantedCenterX = maxX - minX > 2 * halfVisibleWidth ? (minX + maxX) / 2
     : Math.min(Math.max(cameraCenterX, maxX - halfVisibleWidth), minX + halfVisibleWidth);
   const wantedCenterY = maxY - minY > 2 * halfVisibleHeight ? (minY + maxY) / 2
@@ -277,6 +387,7 @@ function updateCamera(elapsedSeconds) {
 }
 
 function update(elapsedSeconds) {
+  notFoundFlashSeconds = Math.max(0, notFoundFlashSeconds - elapsedSeconds);
   if (rootNode) {
     secondsUntilNextReveal -= elapsedSeconds;
     while (secondsUntilNextReveal <= 0 && revealQueue.length) {
@@ -288,17 +399,48 @@ function update(elapsedSeconds) {
       secondsUntilNextReveal += Number(nodeIntervalInput.value);
     }
     if (secondsUntilNextReveal < 0) secondsUntilNextReveal = 0;
-    layoutVisibleTree();
-    const easing = 1 - Math.exp(-elapsedSeconds * 8);
-    forEachVisible(node => { node.shownX += (node.x - node.shownX) * easing; node.shownY += (node.y - node.shownY) * easing; });
+    if (isNetworkMode()) stepNetworkLayout();
+    else {
+      layoutTree();
+      const easing = 1 - Math.exp(-elapsedSeconds * 8);
+      forEachVisible(node => { node.shownX += (node.x - node.shownX) * easing; node.shownY += (node.y - node.shownY) * easing; });
+    }
     updateCamera(elapsedSeconds);
   }
   let visibleCount = 0; if (rootNode) forEachVisible(() => visibleCount++);
-  readout.textContent = `depth ${depthLimit} (scroll) · nodes ${visibleCount} · requests waiting ${requestsInFlight + waitingRequests.length}`;
+  readout.textContent = `depth ${depthLimit} (scroll) · nodes ${visibleCount} · requests waiting ${requestsInFlight + waitingRequests.length}`
+    + (rootNode ? ` · start language ${rootNode.language}` : "")
+    + (rateLimitedResponseCount ? ` · rate limited ${rateLimitedResponseCount}×` : "");
 }
 
 // ---------- drawing ----------
 function worldToScreen(x, y) { return [(x - cameraCenterX) * cameraScale + viewWidth / 2, (y - cameraCenterY) * cameraScale + viewHeight / 2]; }
+
+function drawTypedWord() {
+  const [screenX, screenY] = worldToScreen(0, 0);
+  // Red when the word was not found, fading back to black.
+  const redAmount = Math.sin(Math.PI * (notFoundFlashSeconds / NOT_FOUND_FLASH_SECONDS));
+  context.fillStyle = `rgb(${Math.round(220 * redAmount)}, 0, 0)`;
+  context.textAlign = "right";
+  context.font = wordFont(ROOT_FONT_SIZE * cameraScale);
+  context.fillText(typedWord, screenX, screenY);
+}
+
+function drawLabel(node) {
+  const [screenX, screenY] = worldToScreen(node.shownX, node.shownY);
+  const fontSize = fontSizeForDepth(node.depth) * cameraScale;
+  context.font = wordFont(fontSize);
+  const wordWidth = context.measureText(node.word).width;
+  const left = isNetworkMode() ? screenX - wordWidth / 2 : (node.depth === 0 ? screenX - wordWidth : screenX);
+  context.textAlign = "left";
+  context.fillStyle = "#000000";
+  context.fillText(node.word, left, screenY);
+  if (node.depth > 0) {
+    context.font = `${fontSize * 0.55}px system-ui, sans-serif`;
+    context.fillStyle = "#999999";
+    context.fillText(node.language, left + wordWidth + 4 * cameraScale, screenY);
+  }
+}
 
 function draw() {
   const ratio = window.devicePixelRatio || 1;
@@ -306,39 +448,33 @@ function draw() {
   context.fillStyle = "#ffffff";
   context.fillRect(0, 0, viewWidth, viewHeight);
   context.textBaseline = "middle";
-
-  if (!rootNode) {
-    const [screenX, screenY] = worldToScreen(0, 0);
-    context.fillStyle = "#000000"; context.textAlign = "right";
-    context.font = ROOT_FONT_SIZE * cameraScale + "px system-ui, sans-serif";
-    context.fillText(typedWord, screenX, screenY);
-    return;
-  }
+  if (!rootNode) { drawTypedWord(); return; }
 
   context.strokeStyle = "#b5b5b5"; context.lineWidth = 1;
-  forEachVisible(node => {
-    if (!node.parent) return;
-    const parentRight = node.parent.depth === 0 ? node.parent.shownX : node.parent.shownX + measureNodeWidth(node.parent) + 24;
-    const [startX, startY] = worldToScreen(parentRight + 8, node.parent.shownY);
-    const [endX, endY] = worldToScreen(node.shownX - 8, node.shownY);
-    context.beginPath(); context.moveTo(startX, startY);
-    context.bezierCurveTo((startX + endX) / 2, startY, (startX + endX) / 2, endY, endX, endY);
-    context.stroke();
-  });
-  forEachVisible(node => {
-    const [screenX, screenY] = worldToScreen(node.shownX, node.shownY);
-    const fontSize = FONT_SIZE_BY_DEPTH[Math.min(node.depth, FONT_SIZE_BY_DEPTH.length - 1)] * cameraScale;
-    context.font = fontSize + "px system-ui, sans-serif";
-    context.textAlign = node.depth === 0 ? "right" : "left";
-    context.fillStyle = "#000000";
-    context.fillText(node.word, screenX, screenY);
-    if (node.depth > 0) {
-      const wordWidth = context.measureText(node.word).width;
-      context.font = fontSize * 0.55 + "px system-ui, sans-serif";
-      context.fillStyle = "#999999";
-      context.fillText(node.language, screenX + wordWidth + 4 * cameraScale, screenY);
+  if (isNetworkMode()) {
+    for (const [a, b] of networkEdges) {
+      if (!isVisible(a) || !isVisible(b)) continue;
+      const [ax, ay] = worldToScreen(a.shownX, a.shownY), [bx, by] = worldToScreen(b.shownX, b.shownY);
+      context.beginPath(); context.moveTo(ax, ay); context.lineTo(bx, by); context.stroke();
     }
-  });
+    // Labels sit on a white patch so lines don't run through the letters.
+    forEachVisible(node => {
+      const bounds = nodeBounds(node);
+      const [left, top] = worldToScreen(bounds.left, bounds.top), [right, bottom] = worldToScreen(bounds.right, bounds.bottom);
+      context.fillStyle = "#ffffff"; context.fillRect(left, top, right - left, bottom - top);
+    });
+  } else {
+    forEachVisible(node => {
+      if (!node.parent) return;
+      const parentRight = node.parent.depth === 0 ? node.parent.shownX : node.parent.shownX + measureNodeWidth(node.parent) + 24;
+      const [startX, startY] = worldToScreen(parentRight + 8, node.parent.shownY);
+      const [endX, endY] = worldToScreen(node.shownX - 8, node.shownY);
+      context.beginPath(); context.moveTo(startX, startY);
+      context.bezierCurveTo((startX + endX) / 2, startY, (startX + endX) / 2, endY, endX, endY);
+      context.stroke();
+    });
+  }
+  forEachVisible(drawLabel);
 }
 
 let previousFrameTime = performance.now();

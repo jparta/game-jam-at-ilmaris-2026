@@ -11,7 +11,9 @@ The site is static and hosted on GitHub Pages, so it has no server of its own. A
 - Wiktionary runs the standard MediaWiki API at https://en.wiktionary.org/w/api.php.
 - Requests from other websites are allowed without logging in when the request includes the parameter `origin=*`. The response must be requested as JSON with `format=json`.
 - There is no endpoint that returns translations directly. The translations are extracted from each word page's raw wiki markup, where they sit in "Translations" sections as templates such as `{{t|fi|sana}}`, `{{t+|de|Wort}}`, `{{tt|...}}` and `{{tt+|...}}` (checked on the page "light").
-- Not confirmed: rate limits, and the API's etiquette rules (for example whether a descriptive User-Agent is expected; browsers cannot set the User-Agent header).
+- Rate limits (Wikimedia's "Wikimedia APIs/Rate_limits" page, read 2026-11-28): limits are per minute and new in 2026, "subject to experimentation and change". Requests from a web browser by a visitor who is not logged in: 200 per minute. Clients identified only by IP address ("unidentified"): 10 per minute. The page does not say how a request is classified as coming from a browser. Going over returns HTTP 429, usually with a Retry-After header; without one, wait at least 5 seconds or back off exponentially. At most 3 requests at once is recommended.
+- Identification: browser code can't set the User-Agent header. Wikimedia's User-Agent policy asks browser code to send an `Api-User-Agent` header instead. Tested 2026-11-28: the API's cross-origin check (preflight) accepts that header with `origin=*`.
+- Not tested: actually hitting the limit. One tree at depth 3 makes roughly 30 to 70 requests, so a visitor exploring quickly could approach 200 per minute.
 
 ### Option 2: Kaikki.org pre-extracted data
 
@@ -25,29 +27,35 @@ The site is static and hosted on GitHub Pages, so it has no server of its own. A
 
 Wiktionary content, and therefore Kaikki's data, is available under CC BY-SA and GFDL. CC BY-SA asks for credit to the source, a link to it, the licence's name with a link, and a note if the material was changed. Share-alike applies to material we adapt and publish ourselves, such as a dataset derived from Wiktionary; showing the live data with credit does not create such a dataset. This is a practical reading, not legal advice.
 
-## Prototype (updated 2026-11-28)
+## Prototype (updated 2026-11-28, second round)
 
 File: `src/prototype.html`, a single self-contained page using a 2D canvas and no libraries. The rendering approach for the final version is the human's decision; the prototype's choice does not settle it.
 
 ### Data: live requests to Wiktionary
 
-All data comes from the English Wiktionary, requested live from the browser through the MediaWiki API (`action=parse`, `prop=wikitext`, `origin=*`). Responses are cached in memory for the page's lifetime, and at most 3 requests run at once.
+All data comes from the English Wiktionary, requested live from the browser through the MediaWiki API (`action=parse`, `prop=wikitext`, `origin=*`). Responses are cached in memory for the page's lifetime.
 
-- An English word's children are its translations. They come from the "Translations" tables in the English section of its page. Long entries keep some tables on a "word/translations" subpage; those are read first, to keep the entry's own order. For each chosen language, the first translation from each of the first two sense tables is used, so at most two per language. Unchecked tables (`checktrans-top`) are skipped.
-- A word in another language has English words as children. They come from the links in the definition lines (`# ...`) of that language's section on the English Wiktionary page, at most three. An inflected form without definitions of its own (`inflection of|fi|valo|...`) uses its base word's definitions.
-- A child that repeats a word already on its branch (same word and language) is skipped, so a branch never cycles.
-- The typed word is assumed to be English.
+- Requests: at most 3 at once. Each sends `Api-User-Agent: MapOfMeaning/0.1 (browser game prototype)`, with no personal or project details. An HTTP 429 or 503 answer, or the API error `ratelimited`, pauses all requests for the Retry-After time (or 5 seconds, doubling on each retry), and the request is retried up to 4 times. The readout counts rate-limited answers.
+- An English word's neighbours are its translations. They come from the "Translations" tables in the English section of its page. Long entries keep some tables on a "word/translations" subpage; those are read first, to keep the entry's own order. For each chosen language, the first translation from each of the first two sense tables is used, so at most two per language. Unchecked tables (`checktrans-top`) are skipped.
+- A word in another language has English words as neighbours. They come from the links in the definition lines (`# ...`) of that language's section on the English Wiktionary page, at most three. An inflected form without definitions of its own (`inflection of|fi|valo|...`) uses its base word's definitions.
+- The typed word's language: English if its page has English translation tables; otherwise the first chosen language whose section exists on the page. If neither, the word is not found: the typed text flashes red for 0.8 seconds and stays, so it can be corrected.
+
+### Layouts (prototype-only selector)
+
+- Tree: every translation is a new node. A child that repeats a word already on its branch (same word and language) is skipped, so a branch never cycles. The typed word's right edge sits at 35% of the view's width, vertically centered, and the tree fans out to the right. When new nodes appear the layout reflows, and nodes move smoothly to their new places.
+- Network: one node per word and language. A translation to a word already shown only adds a line, so back-and-forth translations show up as loops. The layout is force-directed: every pair of nodes pushes apart, every line pulls its two ends toward 150 units apart, and the typed word stays fixed in the middle. Labels sit on a white patch so lines don't run through the letters. A node's depth is the step at which it was first reached.
 
 ### Behaviour
 
-- The typed word's right edge sits at 35% of the view's width, vertically centered. The tree fans out to the right.
-- Nodes appear one at a time, breadth first, as their data arrives. When new nodes appear the layout reflows, and nodes move smoothly to their new places.
+- Words are drawn in Cambria Bold. Cambria is installed with Windows and Microsoft Office, and is not loaded from the web; where it is missing, Georgia is used.
+- Typing and scrolling are read from the whole window, so no click is needed first. Enter looks the word up.
+- Nodes appear one at a time, breadth first, as their data arrives.
 - Vertical scroll changes the depth, from 1 to 8; scrolling up adds a level. Requests for deeper levels start when the depth grows.
-- The view zooms and pans to fit every visible node, but never zooms in past 100%.
-- Typing a new character after a tree is shown clears it and starts a new word.
+- The view zooms and pans to fit every visible label, keeping at least 5% of the view's width (and height) between the labels and the edges. It never zooms in past 100%.
+- Typing a new character after a tree or network is shown clears it and starts a new word.
 
 ### Credit
 
 A small footer in the bottom-left corner, on a translucent white background: "Translations: Wiktionary contributors, CC BY-SA 4.0", linking to Wiktionary and to the licence.
 
-Prototype-only controls: the languages to translate into (default `fi de fr`), seconds between revealed nodes, and a readout.
+Prototype-only controls: layout, the languages to translate into (default `fi de fr`), seconds between revealed nodes, and a readout.

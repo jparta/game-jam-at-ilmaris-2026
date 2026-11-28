@@ -9,3 +9,5 @@
 - **Wording of the approval rule in AGENTS.md.** Decided by the human: ask before any decision that a junior developer is not expected to be confident about, the kind a senior developer would not be annoyed to be asked about. The earlier category list stays as examples.
 - **First experience to take through the process.** Decided by the human: Unity. It is also the experience the selection UI will be built with.
 - **Networks.** Decided by the human: skipped for now. It may not be interesting or fun enough, and the human may already have a prototype of it elsewhere.
+- **Experience selection as a path.** Decided by the human: the next experience's visuals and access unlock by completing an objective in the latest experience; names show on hover only for unlocked experiences and the next one. See description.md.
+- **Names.** Decided by the human: Translation drift becomes Map of Meaning and Visualization becomes Vantage. The folders were renamed to match.

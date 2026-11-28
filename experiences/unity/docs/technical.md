@@ -1,50 +1,38 @@
 # Unity: technical notes
 
-## Prototype (updated 2026-11-28)
+## Prototype (updated 2026-11-28, second round)
 
 File: `src/prototype.html`, a single self-contained page using a 2D canvas and no libraries. The rendering approach for the final version is the human's decision; the prototype's choice does not settle it.
 
-### Coordinates
+Positions are in CSS pixels. Distances in the scenarios are fractions of the canvas diagonal, so they scale with the window. Dots stay at least 3% of the diagonal away from the edges.
 
-The origin is the canvas center, and one unit is half of the canvas's shorter side. Every formula also gets the visible half-extents in those units (`xLimit`, `yLimit`, with a 5% margin), so it can keep points on screen.
+### Scenarios
 
-### Formulas
+Scenarios replaced the earlier formulas, which kept the dots on screen but moved them too randomly to tell one formula from another. A random scenario is picked on page load; the reset button picks a different one at random.
 
-A random formula is picked on page load and whenever the reset button is clicked. Each formula sets its own number of points; the exper places that many, then one random point moves every second.
+Each scenario says how many dots it needs before it starts, whether more dots can be added after that, and which role each dot gets, in the order the dots were added. Every second, the scenario's next move (or moves) starts.
 
-| Name | Points | Next position of the moving point |
-|---|---|---|
-| original | 3 | x times the distance to the first other point, y times the distance to the second (the formula in description.md) |
-| ratioSine | 3 | xLimit·sin(2·x·d1/m), yLimit·sin(2·y·d2/m) |
-| ratioMirror | 3 | 1.5·x·d1/m and 1.5·y·d2/m, reflected back inside the view at the edges |
-| halfStepSine | 3 | halfway from the current position toward xLimit·sin(3·x·d1/m), yLimit·sin(3·y·d2/m) |
-| nearestTwoSine | 4 | like ratioSine with factor 4, using the nearest and second-nearest other points |
-| farthestTwoSine | 5 | like ratioSine with factor 2, using the farthest and second-farthest other points |
+Shared rules:
+- A leader's move: a random length between 10% and 30% of the diagonal, in a random direction that keeps the dot on screen. If no direction fits, the leader heads for the middle.
+- A follower's move: a random length between 5% and 15% of the diagonal (half the leader range, derived from it), toward its target, with a random angle error of up to 25% of a half turn (45°) either way. A follower never moves closer than 5% of the diagonal to its target; if it is already that close, it doesn't move.
 
-d1 and d2 are the distances to the two chosen other points ("first" and "second" mean placement order). m is the mean distance between all pairs of points.
+| Name | Dots to start | More dots later | Roles in adding order | Cycle of moves |
+|---|---|---|---|---|
+| leaderAndTwoFollowers | 3 | no | leader, follower, follower | the leader moves; then two follower moves, each by a randomly picked follower, aiming at the leader |
+| twoLeadersTwoFollowers | 4 | no | leader, leader, follower, follower | one leader, picked at random, moves and the other moves with it, keeping its side at the current separation; then two follower moves as above, aiming at the leaders' positions averaged with weights 1 / distance² |
+| ducks | 3 | yes, each joins the end of the queue | leader, then followers | the leader moves; then each follower in queue order moves toward the dot ahead of it, one per second |
 
-Why distances are divided by m: with raw distances, the scale feeds back on itself. When the points are on average closer together than about one unit (half the window's shorter side), each move multiplies coordinates by less than one, so the points drift toward the center, which brings them even closer together, until they collapse. When they are farther apart than that, each move pushes them farther out and they leave the screen. Dividing by m makes the formula independent of how spread out the points are; sine, mirroring and half steps keep them on screen.
-
-### Simulation check
-
-Every formula was run from 200 to 300 random starts for 600 moves each (script kept outside the repository). "Collapsed" means the closest pair of points ended up less than 0.05 units apart; "frozen" means the median move in the second half was below 0.02 units.
-
-| Name | Collapsed | Frozen | Median move (units) |
-|---|---|---|---|
-| original | 18% (the other 82% left the screen) | 18% | diverges |
-| ratioSine | 0% | 0% | 0.45 |
-| ratioMirror | 0% | 0% | 0.38 |
-| halfStepSine | 0% | 0% | 0.27 |
-| nearestTwoSine | 0% | 0% | 0.69 |
-| farthestTwoSine | 0% | 0% | 0.96 |
-
-Variants that were tried and dropped because most runs collapsed or froze: sine and wrapping applied to raw (not divided by m) distances, rotation around the other points' midpoint, complex-number turning, and seven-point versions.
+Two leaders: the separation starts at 5% of the diagonal and grows by 1% of the diagonal with every leader move, up to 50%. Weighting by 1 / distance² makes the nearer leader count much more, so as the leaders drift apart, each follower ends up following one of them.
 
 ### Controls
 
-- Left click places points until the formula has enough; after that, each left click switches to the next easing curve (easeOutQuad, easeInOutCubic, easeOutExpo, easeOutBack, easeOutElastic, easeOutBounce).
+- Left click adds dots while the scenario takes them. Once it is full, a left click switches to the next easing curve (easeOutQuad, easeInOutCubic, easeOutExpo, easeOutBack, easeOutElastic, easeOutBounce). In ducks, every left click adds a dot, so the curve can't be changed there.
 - Vertical scroll changes the move duration, from 0.1 to 1 second in steps of 0.05.
-- The reset button in the top-right corner fades in 8 seconds after the moves start. It clears the points and picks a new random formula.
-- Prototype-only: the formula selector and a readout.
+- The reset button in the top-right corner fades in 8 seconds after the scenario starts. It clears the dots and picks a different scenario.
+- Prototype-only: the scenario selector and a readout.
 
-If a move is still running when the next second starts, it snaps to its end and the next move begins.
+Moves still running when the next second starts snap to their end first.
+
+## Earlier: formulas (first round, replaced)
+
+Six formulas that multiplied a dot's coordinates by its distances to other dots. With raw distances, the dots either collapse into the center or fly off the screen, depending on whether they start closer together or farther apart than about half the window's shorter side. Dividing the distances by the mean distance between all dots, and folding the result back with sine or mirroring, kept every simulated run moving and on screen, but the movement looked too random. The code is in git history (commit a3c79b0).
