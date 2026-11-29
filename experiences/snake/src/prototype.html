@@ -78,6 +78,7 @@ const SETTING_DEFINITIONS = {
   computerBaseTurnRate: { label: "computer turn rate, radians per second", min: 0.5, max: 8, step: 0.1, value: 2.5 },
   shareLostAtCut: { label: "share of each piece lost at a cut, given to the cutter", min: 0, max: 0.5, step: 0.01, value: 0.1 },
   newSnakeStraightSeconds: { label: "new snake goes straight after a cut, s", min: 0, max: 3, step: 0.05, value: 0.5 },
+  computerTurnSmoothingPerSecond: { label: "computer turn smoothing, per second (lower = gentler)", min: 0.5, max: 30, step: 0.5, value: 3 },
   computerRandomSteeringSeconds: { label: "computer random steering after a full round, s", min: 0, max: 2, step: 0.05, value: 0.5 },
 };
 const settingDefaults = () => Object.fromEntries(Object.entries(SETTING_DEFINITIONS).map(([key, definition]) => [key, definition.value]));
@@ -156,6 +157,7 @@ function createSnake(headX, headY, headingRadians, bodyPoints, controlledBy) {
     cuttingPausedSeconds: 0,
     // Computer only: how far it has turned in one direction without turning the other way.
     sameDirectionTurnRadians: 0, randomSteeringSecondsLeft: 0, randomSteeringAmount: 0,
+    turnVelocity: 0, // computer only: radians per second, eased toward the wanted turn
     straightSecondsLeft: 0, // a snake made by a cut keeps its heading this long before steering
   };
 }
@@ -205,7 +207,7 @@ function steerPlayer(snake, elapsedSeconds) {
 }
 
 function steerComputer(snake, elapsedSeconds) {
-  if (snake.straightSecondsLeft > 0) { snake.straightSecondsLeft -= elapsedSeconds; return; }
+  if (snake.straightSecondsLeft > 0) { snake.straightSecondsLeft -= elapsedSeconds; snake.turnVelocity = 0; return; }
   // Heads for the nearest food, with a slowly changing random offset.
   snake.secondsUntilWanderChange -= elapsedSeconds;
   if (snake.secondsUntilWanderChange <= 0) {
@@ -225,15 +227,19 @@ function steerComputer(snake, elapsedSeconds) {
     : snake.headingRadians;
 
   const turnRate = settings.computerBaseTurnRate;
-  let turn;
+  let wantedTurnVelocity;
   if (snake.randomSteeringSecondsLeft > 0) {
     // Random steering: a random amount between full left and full right, held for the whole time.
     snake.randomSteeringSecondsLeft -= elapsedSeconds;
-    turn = snake.randomSteeringAmount * turnRate * elapsedSeconds;
+    wantedTurnVelocity = snake.randomSteeringAmount * turnRate;
   } else {
+    // Full turn rate while far off course, easing off over the last quarter radian, so it doesn't overshoot.
     const difference = angleDifference(snake.headingRadians, targetHeading);
-    turn = Math.max(-turnRate * elapsedSeconds, Math.min(turnRate * elapsedSeconds, difference));
+    wantedTurnVelocity = Math.sign(difference) * Math.min(turnRate, Math.abs(difference) * 4);
   }
+  // The turn eases in and out instead of starting at full rate, so a snake curves into a turn.
+  snake.turnVelocity += (wantedTurnVelocity - snake.turnVelocity) * (1 - Math.exp(-elapsedSeconds * settings.computerTurnSmoothingPerSecond));
+  const turn = snake.turnVelocity * elapsedSeconds;
   snake.headingRadians += turn;
 
   // Track turning in one direction; turning the other way starts the count over.
