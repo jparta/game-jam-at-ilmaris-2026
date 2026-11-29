@@ -91,6 +91,8 @@ const SETTING_DEFINITIONS = {
   computerSlowsWithinRadiansOfCourse: { label: "computer turns slower within, radians of its course", min: 0.01, max: 2, step: 0.01, value: 0.25 },
   computerTurnSmoothingPerSecond: { label: "computer turn smoothing, per second (lower = gentler)", min: 0.5, max: 30, step: 0.5, value: 20 },
   computerRandomSteeringAfterRounds: { label: "computer steers randomly after turning one way, rounds", min: 0.25, max: 5, step: 0.05, value: 1 },
+  mutationSmallestShare: { label: "a new snake's settings change by at least, share", min: 0, max: 1, step: 0.01, value: 0.05 },
+  mutationLargestShare: { label: "a new snake's settings change by at most, share", min: 0, max: 1, step: 0.01, value: 0.25 },
   computerRandomSteeringSeconds: { label: "computer random steering after a full round, s", min: 0, max: 2, step: 0.05, value: 0.5 },
 };
 // The settings panel shows the settings in these groups, each one opened and closed by clicking its name.
@@ -100,8 +102,25 @@ const SETTING_CATEGORIES = [
   { name: "Food", keys: ["foodRadiusPixels", "secondsBetweenFoodSpawns", "foodOnScreen", "extraFoodPerAdditionalSnake"] },
   { name: "Length and starving", keys: ["bodyPointsGainedPerFood", "shrinkBodyPointsPerSecond", "minimumLivingBodyPointCount"] },
   { name: "Cutting", keys: ["shareLostAtCut", "cuttingPauseSeconds", "newSnakeGraceSeconds", "newSnakeStraightSeconds"] },
+  { name: "Mutation", keys: ["mutationSmallestShare", "mutationLargestShare"] },
   { name: "Computer snakes", keys: ["computerBaseTurnRate", "computerRandomOffsetDegrees", "computerOffsetChangeShortestSeconds", "computerOffsetChangeLongestSeconds", "computerOffsetFadeDistancePixels", "computerMaximumTurnRateMultiplier", "computerTappingDistancePixels", "computerFullTappingAngleDegrees", "computerSlowsWithinRadiansOfCourse", "computerTurnSmoothingPerSecond", "computerRandomSteeringAfterRounds", "computerRandomSteeringSeconds"] },
 ];
+// A snake made by a cut takes its parent's values for these settings (the panel's, if the parent has
+// none of its own) and changes each one up or down by a random share between the smallest and largest
+// mutation share (decided by the human, 2026-11-29: the settings with a big effect when off their best
+// value). A mutated value stays within its slider's range.
+const MUTATING_SETTING_KEYS = ["snakeSpeedPixelsPerSecond", "computerBaseTurnRate", "computerSlowsWithinRadiansOfCourse", "computerTappingDistancePixels", "computerMaximumTurnRateMultiplier", "computerRandomSteeringAfterRounds"];
+function mutatedSettings(parentSnake) {
+  const parentSettings = settingsForSnake(parentSnake);
+  const childSettings = { ...(parentSnake.ownSettings || {}) };
+  for (const key of MUTATING_SETTING_KEYS) {
+    const share = settings.mutationSmallestShare + Math.random() * Math.max(0, settings.mutationLargestShare - settings.mutationSmallestShare);
+    const definition = SETTING_DEFINITIONS[key];
+    const changed = parentSettings[key] * (Math.random() < 0.5 ? 1 - share : 1 + share);
+    childSettings[key] = Math.min(definition.max, Math.max(definition.min, changed));
+  }
+  return childSettings;
+}
 const settingDefaults = () => Object.fromEntries(Object.entries(SETTING_DEFINITIONS).map(([key, definition]) => [key, definition.value]));
 
 // Paste: reads JSON copied with "copy settings" from the clipboard; if the browser doesn't allow
@@ -364,6 +383,7 @@ function splitSnakeAt(snake, hitIndex, cutter) {
   const newHead = newSnakePoints[0], pointBehindNewHead = newSnakePoints[1];
   const heading = Math.atan2(newHead.y - pointBehindNewHead.y, newHead.x - pointBehindNewHead.x);
   const newSnake = createSnake(newHead.x, newHead.y, heading, newSnakePoints.slice(1), "computer");
+  newSnake.ownSettings = mutatedSettings(snake);
   newSnake.splitPartner = snake; newSnake.splitGraceSeconds = settingsForSnake(newSnake).newSnakeGraceSeconds;
   newSnake.straightSecondsLeft = settingsForSnake(newSnake).newSnakeStraightSeconds;
   // The new head starts near where the cut happened, often next to the snake that cut: no cutting at first.
