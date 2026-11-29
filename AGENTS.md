@@ -53,6 +53,8 @@ The prototype test page is playtest/index.html. It loads each experience's proto
 
 Ideas/ holds the original idea lists. Keep it.
 
+TESTING.md describes how to test the site and the experiences.
+
 # Writing
 Naming must be descriptive in its context: the bigger the scope a name is used in, the more explicitly it must say what the thing is or does. In a small scope, such as a short loop, the meaning is easy to infer and keep in working memory, so a shorter name is fine. Prefer explicit over implicit or vague.
 
