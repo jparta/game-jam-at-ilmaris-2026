@@ -49,7 +49,6 @@ const HIT_DISTANCE_PIXELS = SNAKE_THICKNESS_PIXELS * 0.8;
 const BODY_POINTS_IGNORED_NEAR_HEAD = Math.ceil((SNAKE_THICKNESS_PIXELS * 2) / BODY_POINT_SPACING_PIXELS);
 const SECONDS_TO_FADE_OUT_DEAD_SNAKE = 0.6;
 const CUTTING_PAUSE_SECONDS = 0.3; // long enough at normal speeds to cross another snake's width
-const SECONDS_BEFORE_RESTART_AFTER_PLAYER_DIES = 1.5;
 const SECONDS_BEFORE_RESET_BUTTON_APPEARS = 8; // after a session starts, as in the other experiences
 const PLAYER_COLOR = "#000000", COMPUTER_COLOR = "#9a9a9a";
 
@@ -163,7 +162,6 @@ function createSnake(headX, headY, headingRadians, bodyPoints, controlledBy) {
 }
 let snakes = [];
 let foods = [];
-let secondsUntilRestart = null;
 // A session runs from a (re)start until the player dies. All snakes speed up during it.
 let sessionSeconds = 0;
 const currentSnakeSpeed = () => settings.snakeSpeedPixelsPerSecond + settings.speedGainPerMinute * sessionSeconds / 60;
@@ -179,7 +177,7 @@ function addFood() { foods.push({ x: Math.random() * viewWidth, y: Math.random()
 const resetButton = document.getElementById("reset-button");
 let secondsUntilFoodSpawn = 0;
 function restartSession() {
-  snakes = []; foods = []; secondsUntilRestart = null; sessionSeconds = 0; secondsUntilFoodSpawn = 0;
+  snakes = []; foods = []; sessionSeconds = 0; secondsUntilFoodSpawn = 0;
   spawnPlayer();
   // A new session starts with the food already out; the spawn limit applies from then on.
   while (foods.length < settings.foodOnScreen) addFood();
@@ -327,7 +325,8 @@ function splitSnakeAt(snake, hitIndex, cutter) {
 
 function update(elapsedSeconds) {
   sessionSeconds += elapsedSeconds;
-  if (sessionSeconds >= SECONDS_BEFORE_RESET_BUTTON_APPEARS) resetButton.classList.add("visible");
+  // The reset button fades in 8 seconds into a session, or at once when the player dies.
+  if (sessionSeconds >= SECONDS_BEFORE_RESET_BUTTON_APPEARS || !playerSnake()) resetButton.classList.add("visible");
   // More snakes, more food. Food already on screen stays when snakes die; it just isn't replaced
   // until the count drops below the target.
   const livingSnakeCount = snakes.filter(snake => snake.deadForSeconds === null).length;
@@ -353,12 +352,7 @@ function update(elapsedSeconds) {
   for (const snake of snakes) if (snake.deadForSeconds !== null) snake.deadForSeconds += elapsedSeconds;
   snakes = snakes.filter(snake => snake.deadForSeconds === null || snake.deadForSeconds < SECONDS_TO_FADE_OUT_DEAD_SNAKE);
 
-  if (!playerSnake()) {
-    // The player died: after a moment, everything starts over (computer snakes, food, speed).
-    if (secondsUntilRestart === null) secondsUntilRestart = SECONDS_BEFORE_RESTART_AFTER_PLAYER_DIES;
-    secondsUntilRestart -= elapsedSeconds;
-    if (secondsUntilRestart <= 0) restartSession();
-  }
+  // When the player dies, the computer snakes play on until the exper presses the reset button.
   const player = playerSnake();
   readout.textContent = `player length ${player ? player.bodyPoints.length : "dead"} · turn rate ×${(playerCurrentTurnRate / settings.playerBaseTurnRate).toFixed(2)} · computer snakes ${snakes.filter(s => s.controlledBy === "computer" && s.deadForSeconds === null).length} · speed ${currentSnakeSpeed().toFixed(0)} px/s · food ${foods.length}`;
 }

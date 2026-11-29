@@ -50,3 +50,4 @@
 - **Mass at a cut.** Decided by the human: the pieces from a split lose 10% of their length, the head part at its tail and the new snake at its head; that length is added to the snake that cut.
 - **New snake's heading.** Decided by the human: the new snake starts with the heading of the segment that became its head. It already did; it then turned toward food right away. The agent added a short straight run (0.5 s, a slider) before it steers.
 - **Abrupt turn after a cut.** Reported by the human: still abrupt after the straight run. The agent recorded frames, found the snake bending at full turn rate the moment the straight run ended, and made computer turns ease in (smoothing 3 per second, a slider).
+- **2026-11-29 — After the player dies.** Decided by the human: the game keeps playing after the player dies, and the reset button fades in. This replaces the earlier "Restart" decision (the game reset completely 1.5 seconds after the player died).
