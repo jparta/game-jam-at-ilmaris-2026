@@ -21,6 +21,8 @@
   #prototype-controls .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
   .setting { display: grid; grid-template-columns: 1fr 110px 52px; gap: 6px; align-items: center; margin-top: 3px; }
   .setting input[type=range] { width: 110px; }
+  .setting-category { margin-top: 4px; }
+  .setting-category summary { cursor: pointer; font-weight: bold; }
   .setting input[type=text] { width: 44px; font: inherit; padding: 1px 3px; }
 </style>
 </head>
@@ -78,12 +80,21 @@ const SETTING_DEFINITIONS = {
   computerBaseTurnRate: { label: "computer turn rate, radians per second", min: 0.5, max: 8, step: 0.1, value: 2.5 },
   shareLostAtCut: { label: "share of each piece lost at a cut, given to the cutter", min: 0, max: 0.5, step: 0.01, value: 0.1 },
   newSnakeStraightSeconds: { label: "new snake goes straight after a cut, s", min: 0, max: 3, step: 0.05, value: 0.5 },
-  computerRandomOffsetDegrees: { label: "computer aims off the food by at most, degrees", min: 0, max: 90, step: 1, value: 20 },
+  computerRandomOffsetDegrees: { label: "computer aims off the food by at most, degrees", min: 0, max: 90, step: 1, value: 10 },
   computerMaximumTurnRateMultiplier: { label: "computer most turn rate from tapping, ×", min: 1, max: 10, step: 0.1, value: 4 },
   computerTappingDistancePixels: { label: "computer starts tapping within, pixels of food", min: 0, max: 800, step: 10, value: 250 },
-  computerTurnSmoothingPerSecond: { label: "computer turn smoothing, per second (lower = gentler)", min: 0.5, max: 30, step: 0.5, value: 3 },
+  computerTurnSmoothingPerSecond: { label: "computer turn smoothing, per second (lower = gentler)", min: 0.5, max: 30, step: 0.5, value: 20 },
   computerRandomSteeringSeconds: { label: "computer random steering after a full round, s", min: 0, max: 2, step: 0.05, value: 0.5 },
 };
+// The settings panel shows the settings in these groups, each one opened and closed by clicking its name.
+const SETTING_CATEGORIES = [
+  { name: "Speed", keys: ["snakeSpeedPixelsPerSecond", "speedGainPerMinute"] },
+  { name: "Player turning", keys: ["playerBaseTurnRate", "extraTurnRatePerTap", "maximumTurnRateMultiplier", "turningContinuesAfterReleaseSeconds", "easeSinglePressTurning", "turnRateSmoothingPerSecond"] },
+  { name: "Food", keys: ["foodRadiusPixels", "secondsBetweenFoodSpawns", "foodOnScreen", "extraFoodPerAdditionalSnake"] },
+  { name: "Length and starving", keys: ["bodyPointsGainedPerFood", "shrinkBodyPointsPerSecond", "minimumLivingBodyPointCount"] },
+  { name: "Cutting", keys: ["shareLostAtCut", "newSnakeStraightSeconds"] },
+  { name: "Computer snakes", keys: ["computerBaseTurnRate", "computerRandomOffsetDegrees", "computerMaximumTurnRateMultiplier", "computerTappingDistancePixels", "computerTurnSmoothingPerSecond", "computerRandomSteeringSeconds"] },
+];
 const settingDefaults = () => Object.fromEntries(Object.entries(SETTING_DEFINITIONS).map(([key, definition]) => [key, definition.value]));
 
 // Paste: reads JSON copied with "copy settings" from the clipboard; if the browser doesn't allow
@@ -419,34 +430,49 @@ function draw() {
 // ---------- settings sliders (prototype only) ----------
 const settingsSliders = document.getElementById("settings-sliders");
 const copyStatus = document.getElementById("copy-status");
+// Which groups are open survives rebuilding the panel (after pasting settings or going back to the defaults).
+const openSettingCategoryNames = new Set();
 function buildSettingsSliders() {
   settingsSliders.replaceChildren();
-  for (const [key, definition] of Object.entries(SETTING_DEFINITIONS)) {
-    const row = document.createElement("div");
-    row.className = "setting";
-    if (definition.type === "boolean") {
-      const checkbox = Object.assign(document.createElement("input"), { type: "checkbox", checked: settings[key] });
-      checkbox.setAttribute("aria-label", definition.label);
-      checkbox.addEventListener("change", () => { settings[key] = checkbox.checked; checkbox.blur(); });
-      row.append(definition.label, checkbox);
-      settingsSliders.append(row);
-      continue;
-    }
-    const slider = Object.assign(document.createElement("input"), { type: "range", min: definition.min, max: definition.max, step: definition.step, value: settings[key] });
-    // The value box can be typed into, also beyond the slider's range. Enter or leaving the box applies it.
-    const valueBox = Object.assign(document.createElement("input"), { type: "text", inputMode: "decimal", value: settings[key] });
-    valueBox.setAttribute("aria-label", definition.label);
-    slider.addEventListener("input", () => { settings[key] = Number(slider.value); valueBox.value = slider.value; });
-    slider.addEventListener("change", () => slider.blur());
-    valueBox.addEventListener("change", () => {
-      const typed = Number(valueBox.value.replace(",", "."));
-      if (valueBox.value.trim() === "" || !Number.isFinite(typed)) { valueBox.value = settings[key]; return; }
-      settings[key] = typed; slider.value = typed; valueBox.value = typed;
-    });
-    valueBox.addEventListener("keydown", event => { if (event.key === "Enter") valueBox.blur(); });
-    row.append(definition.label, slider, valueBox);
-    settingsSliders.append(row);
+  for (const category of SETTING_CATEGORIES) {
+    const group = document.createElement("details");
+    group.className = "setting-category";
+    group.open = openSettingCategoryNames.has(category.name);
+    group.addEventListener("toggle", () => { if (group.open) openSettingCategoryNames.add(category.name); else openSettingCategoryNames.delete(category.name); });
+    const groupName = document.createElement("summary");
+    groupName.textContent = category.name;
+    // No focus is kept after a click, so the arrow keys keep steering.
+    groupName.addEventListener("click", () => setTimeout(() => groupName.blur()));
+    group.append(groupName);
+    settingsSliders.append(group);
+    for (const key of category.keys) buildSettingRow(key, SETTING_DEFINITIONS[key], group);
   }
+}
+function buildSettingRow(key, definition, group) {
+  const row = document.createElement("div");
+  row.className = "setting";
+  if (definition.type === "boolean") {
+    const checkbox = Object.assign(document.createElement("input"), { type: "checkbox", checked: settings[key] });
+    checkbox.setAttribute("aria-label", definition.label);
+    checkbox.addEventListener("change", () => { settings[key] = checkbox.checked; checkbox.blur(); });
+    row.append(definition.label, checkbox);
+    group.append(row);
+    return;
+  }
+  const slider = Object.assign(document.createElement("input"), { type: "range", min: definition.min, max: definition.max, step: definition.step, value: settings[key] });
+  // The value box can be typed into, also beyond the slider's range. Enter or leaving the box applies it.
+  const valueBox = Object.assign(document.createElement("input"), { type: "text", inputMode: "decimal", value: settings[key] });
+  valueBox.setAttribute("aria-label", definition.label);
+  slider.addEventListener("input", () => { settings[key] = Number(slider.value); valueBox.value = slider.value; });
+  slider.addEventListener("change", () => slider.blur());
+  valueBox.addEventListener("change", () => {
+    const typed = Number(valueBox.value.replace(",", "."));
+    if (valueBox.value.trim() === "" || !Number.isFinite(typed)) { valueBox.value = settings[key]; return; }
+    settings[key] = typed; slider.value = typed; valueBox.value = typed;
+  });
+  valueBox.addEventListener("keydown", event => { if (event.key === "Enter") valueBox.blur(); });
+  row.append(definition.label, slider, valueBox);
+  group.append(row);
 }
 async function copyText(text) {
   try { await navigator.clipboard.writeText(text); return true; } catch {}

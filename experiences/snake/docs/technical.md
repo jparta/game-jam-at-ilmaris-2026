@@ -38,6 +38,8 @@ Near food, a computer snake "taps" like the player, multiplying its turn rate (d
 
 A settings checkbox, "ease the start and end of each key press too" (off by default, which is the earlier behavior), makes the player's turning ease like the computer snakes' (asked for by the human on 2026-11-29): with it on, a key press turns in gradually and a release stops gradually, at the player's turn rate smoothing (22 per second, so about 0.1 seconds to reach the full rate). Checked in a fast simulation: off, the turn speed jumps to the full rate and back to 0; on, it goes 0.67, 0.89, 0.96 of the full rate in the first 0.05, 0.1, 0.15 seconds, and fades the same way after release. The settings panel shows true-or-false settings as a checkbox, and pasting accepts them.
 
+The settings panel groups the settings (asked for by the human on 2026-11-29): Speed, Player turning, Food, Length and starving, Cutting, Computer snakes. Each group opens and closes by clicking its name; all start closed, and open groups stay open when pasting or going back to the defaults rebuilds the panel. The agent chose the groups. Copied settings keep their earlier order. Latest pasted defaults (2026-11-29): computer random offset ±10 degrees, computer turn smoothing 20 per second.
+
 When a computer snake has turned the same way for a whole round (2π radians), it steers randomly for 0.25 seconds: a random amount between full left and full right, held for that time. Then it heads for the food again and the count starts over. This replaced the round-three rule of shrinking the turning radius by 10% per round, which took 10 to 16 seconds to break a circle.
 
 ### Look
