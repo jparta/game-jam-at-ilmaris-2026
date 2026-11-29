@@ -40,3 +40,7 @@
 - **Tuned settings, third time.** Decided by the human: the settings pasted later on 2026-11-29 are the defaults.
 - **Food size slider.** Decided by the human: a slider for the food's size.
 - **Tuned settings, fourth time.** Decided by the human: 5 food plus 5 per additional snake, speed gain 100 px/s per minute, 30 points per food; the rest as before.
+
+## 2026-11-30
+
+- **Tuned settings.** Decided by the human: the pasted settings are the defaults (turn rate 1.5, +100% per tap up to ×8, turning continues 0.05 s, food radius 8, 6 food plus 3 per additional snake).
