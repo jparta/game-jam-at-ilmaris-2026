@@ -24,6 +24,8 @@ To see how an experience behaves over time, run it faster than real time instead
 2. Call the experience's own `update(1/60)` in a loop, once per simulated frame (60 per simulated second).
 3. Read the state afterwards.
 
+Timing that an experience measures with the real clock (for example, how long ago a key was released) does not move forward in the fast loop. Set such values by hand in the test.
+
 Sixty one-minute Snake games run in about 12 seconds. To compare settings, run many games per setting (for example 30) and compare averages.
 
 ## Seeing movement in a still image: trails
