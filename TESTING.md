@@ -30,7 +30,16 @@ A long run blocks the page and can time out the tool call. Run it as an async lo
 
 Timing that an experience measures with the real clock (for example, how long ago a key was released) does not move forward in the fast loop. Set such values by hand in the test.
 
-Sixty one-minute Snake games run in about 12 seconds. A larger time step runs faster. In Snake (2026-11-29, 200 games of 40 s with 6 computer snakes per step size), steps of 1/30 and 1/20 s gave the same averages as 1/60 s within the run-to-run noise (food per snake-minute, cuts per game, living snakes) at 2 and 3 times the speed; 1/10 s did not (13% less food, 9% fewer cuts). The real game never takes a step longer than 1/20 s either. So use 1/20 s for averages, and check a finding again at 1/60 s if it is close. To compare settings, run many games per setting (for example 30) and compare averages.
+Sixty one-minute Snake games run in about 12 seconds. A larger time step runs faster, but changes the results a little. In Snake (2026-11-29; 300 games of 40 s with 6 computer snakes per step size, compared with 1/60 s by Welch's t-test):
+
+| Step | Speed | Food per snake-minute | Cuts per game | Living snakes | Survival of starting snakes |
+|---|---|---|---|---|---|
+| 1/120 s | 0.5× | −1.0% (p 0.09) | +1.5% (p 0.02) | +0.5% (p 0.48) | −0.8% (p 0.73) |
+| 1/30 s | 2× | +0.8% (p 0.22) | −0.3% (p 0.71) | −2.0% (p 0.003) | +2.4% (p 0.33) |
+| 1/20 s | 3× | +1.6% (p 0.009) | +0.2% (p 0.77) | −0.9% (p 0.17) | +7.4% (p 0.002) |
+| 1/10 s | 6× | −13.5% | −8.8% | −14.2% | +28% |
+
+Use 1/30 s for absolute numbers (within about 2% of 1/60 s). 1/20 s is fine for comparing groups within the same games (for example mutants against normal snakes), where a shift affects both groups alike; check a close finding again at 1/60 s. Never 1/10 s. The real game never takes a step longer than 1/20 s.
 
 ## Seeing movement in a still image: trails
 To see how things move without recording video, draw a trail behind each moving thing and take a screenshot:
