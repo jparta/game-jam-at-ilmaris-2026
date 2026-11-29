@@ -50,7 +50,6 @@ const HIT_DISTANCE_PIXELS = SNAKE_THICKNESS_PIXELS * 0.8;
 // Body points this close to the head (along the body) can never count as hitting oneself.
 const BODY_POINTS_IGNORED_NEAR_HEAD = Math.ceil((SNAKE_THICKNESS_PIXELS * 2) / BODY_POINT_SPACING_PIXELS);
 const SECONDS_TO_FADE_OUT_DEAD_SNAKE = 0.6;
-const CUTTING_PAUSE_SECONDS = 0.3; // long enough at normal speeds to cross another snake's width
 const SECONDS_BEFORE_RESET_BUTTON_APPEARS = 8; // after a session starts, as in the other experiences
 const PLAYER_COLOR = "#000000", COMPUTER_COLOR = "#9a9a9a";
 
@@ -79,11 +78,19 @@ const SETTING_DEFINITIONS = {
   minimumLivingBodyPointCount: { label: "starves below (body points)", min: 2, max: 60, step: 1, value: 30 },
   computerBaseTurnRate: { label: "computer turn rate, radians per second", min: 0.5, max: 8, step: 0.1, value: 2.5 },
   shareLostAtCut: { label: "share of each piece lost at a cut, given to the cutter", min: 0, max: 0.5, step: 0.01, value: 0.1 },
+  cuttingPauseSeconds: { label: "after cutting, can't cut again for, s", min: 0, max: 2, step: 0.05, value: 0.3 },
+  newSnakeGraceSeconds: { label: "new snake can't cut, nor be cut by its other half, for, s", min: 0, max: 3, step: 0.05, value: 0.8 },
   newSnakeStraightSeconds: { label: "new snake goes straight after a cut, s", min: 0, max: 3, step: 0.05, value: 0.5 },
   computerRandomOffsetDegrees: { label: "computer aims off the food by at most, degrees", min: 0, max: 90, step: 1, value: 10 },
+  computerOffsetChangeShortestSeconds: { label: "computer picks a new offset after at least, s", min: 0.05, max: 5, step: 0.05, value: 0.5 },
+  computerOffsetChangeLongestSeconds: { label: "computer picks a new offset after at most, s", min: 0.05, max: 10, step: 0.05, value: 2 },
+  computerOffsetFadeDistancePixels: { label: "computer offset fades out within, pixels of food", min: 0, max: 800, step: 10, value: 200 },
   computerMaximumTurnRateMultiplier: { label: "computer most turn rate from tapping, ×", min: 1, max: 10, step: 0.1, value: 4 },
   computerTappingDistancePixels: { label: "computer starts tapping within, pixels of food", min: 0, max: 800, step: 10, value: 250 },
+  computerFullTappingAngleDegrees: { label: "computer taps fully when this far off the food, degrees", min: 1, max: 180, step: 1, value: 90 },
+  computerSlowsWithinRadiansOfCourse: { label: "computer turns slower within, radians of its course", min: 0.01, max: 2, step: 0.01, value: 0.25 },
   computerTurnSmoothingPerSecond: { label: "computer turn smoothing, per second (lower = gentler)", min: 0.5, max: 30, step: 0.5, value: 20 },
+  computerRandomSteeringAfterRounds: { label: "computer steers randomly after turning one way, rounds", min: 0.25, max: 5, step: 0.05, value: 1 },
   computerRandomSteeringSeconds: { label: "computer random steering after a full round, s", min: 0, max: 2, step: 0.05, value: 0.5 },
 };
 // The settings panel shows the settings in these groups, each one opened and closed by clicking its name.
@@ -92,8 +99,8 @@ const SETTING_CATEGORIES = [
   { name: "Player turning", keys: ["playerBaseTurnRate", "extraTurnRatePerTap", "maximumTurnRateMultiplier", "turningContinuesAfterReleaseSeconds", "easeSinglePressTurning", "turnRateSmoothingPerSecond"] },
   { name: "Food", keys: ["foodRadiusPixels", "secondsBetweenFoodSpawns", "foodOnScreen", "extraFoodPerAdditionalSnake"] },
   { name: "Length and starving", keys: ["bodyPointsGainedPerFood", "shrinkBodyPointsPerSecond", "minimumLivingBodyPointCount"] },
-  { name: "Cutting", keys: ["shareLostAtCut", "newSnakeStraightSeconds"] },
-  { name: "Computer snakes", keys: ["computerBaseTurnRate", "computerRandomOffsetDegrees", "computerMaximumTurnRateMultiplier", "computerTappingDistancePixels", "computerTurnSmoothingPerSecond", "computerRandomSteeringSeconds"] },
+  { name: "Cutting", keys: ["shareLostAtCut", "cuttingPauseSeconds", "newSnakeGraceSeconds", "newSnakeStraightSeconds"] },
+  { name: "Computer snakes", keys: ["computerBaseTurnRate", "computerRandomOffsetDegrees", "computerOffsetChangeShortestSeconds", "computerOffsetChangeLongestSeconds", "computerOffsetFadeDistancePixels", "computerMaximumTurnRateMultiplier", "computerTappingDistancePixels", "computerFullTappingAngleDegrees", "computerSlowsWithinRadiansOfCourse", "computerTurnSmoothingPerSecond", "computerRandomSteeringAfterRounds", "computerRandomSteeringSeconds"] },
 ];
 const settingDefaults = () => Object.fromEntries(Object.entries(SETTING_DEFINITIONS).map(([key, definition]) => [key, definition.value]));
 
@@ -177,13 +184,16 @@ function createSnake(headX, headY, headingRadians, bodyPoints, controlledBy) {
     sameDirectionTurnRadians: 0, randomSteeringSecondsLeft: 0, randomSteeringAmount: 0,
     turnVelocity: 0, // radians per second; computer snakes ease it toward the wanted turn, the player only when that setting is on
     straightSecondsLeft: 0, // a snake made by a cut keeps its heading this long before steering
+    ownSettings: null, // this snake's own setting values, overriding the panel's; null: the panel's
   };
 }
 let snakes = [];
 let foods = [];
 // A session runs from a (re)start until the player dies. All snakes speed up during it.
 let sessionSeconds = 0;
-const currentSnakeSpeed = () => settings.snakeSpeedPixelsPerSecond + settings.speedGainPerMinute * sessionSeconds / 60;
+// A snake can carry its own values for some settings (snake.ownSettings); the rest come from the panel.
+const settingsForSnake = snake => (snake && snake.ownSettings ? { ...settings, ...snake.ownSettings } : settings);
+const currentSnakeSpeed = snake => settingsForSnake(snake).snakeSpeedPixelsPerSecond + settings.speedGainPerMinute * sessionSeconds / 60;
 const playerSnake = () => snakes.find(snake => snake.controlledBy === "player" && snake.deadForSeconds === null);
 
 function spawnPlayer() {
@@ -230,12 +240,13 @@ function steerPlayer(snake, elapsedSeconds) {
 }
 
 function steerComputer(snake, elapsedSeconds) {
+  const snakeSettings = settingsForSnake(snake);
   if (snake.straightSecondsLeft > 0) { snake.straightSecondsLeft -= elapsedSeconds; snake.turnVelocity = 0; return; }
   // Heads for the nearest food, with a slowly changing random offset.
   snake.secondsUntilWanderChange -= elapsedSeconds;
   if (snake.secondsUntilWanderChange <= 0) {
-    snake.wanderOffsetRadians = (Math.random() * 2 - 1) * settings.computerRandomOffsetDegrees * Math.PI / 180;
-    snake.secondsUntilWanderChange = 0.5 + Math.random() * 1.5;
+    snake.wanderOffsetRadians = (Math.random() * 2 - 1) * snakeSettings.computerRandomOffsetDegrees * Math.PI / 180;
+    snake.secondsUntilWanderChange = snakeSettings.computerOffsetChangeShortestSeconds + Math.random() * Math.max(0, snakeSettings.computerOffsetChangeLongestSeconds - snakeSettings.computerOffsetChangeShortestSeconds);
   }
   let nearestFood = null, nearestDistance = Infinity;
   for (const food of foods) {
@@ -243,46 +254,46 @@ function steerComputer(snake, elapsedSeconds) {
     if (distance < nearestDistance) { nearestDistance = distance; nearestFood = food; }
   }
   // Aiming a fixed angle off the food makes a snake orbit it, so the random offset fades out
-  // as the food gets close (full offset beyond 200 pixels, none at the food).
-  const wanderOffsetNearFood = snake.wanderOffsetRadians * Math.min(1, nearestDistance / 200);
+  // as the food gets close (full offset beyond the fade distance, none at the food).
+  const wanderOffsetNearFood = snakeSettings.computerOffsetFadeDistancePixels > 0 ? snake.wanderOffsetRadians * Math.min(1, nearestDistance / snakeSettings.computerOffsetFadeDistancePixels) : snake.wanderOffsetRadians;
   const targetHeading = nearestFood
     ? Math.atan2(wrappedDelta(nearestFood.y - snake.headY, viewHeight), wrappedDelta(nearestFood.x - snake.headX, viewWidth)) + wanderOffsetNearFood
     : snake.headingRadians;
 
   // Like the player tapping: near food, a computer snake turns faster. It "taps" more the further it
-  // points away from the food (fully at 90 degrees off or more) and the closer the food is (none at
+  // points away from the food (fully at the full tapping angle off or more) and the closer the food is (none at
   // the tapping distance, fully at the food).
   const differenceToFood = angleDifference(snake.headingRadians, targetHeading);
-  const closeness = settings.computerTappingDistancePixels > 0 ? Math.max(0, 1 - nearestDistance / settings.computerTappingDistancePixels) : 0;
-  const offCourse = Math.min(1, Math.abs(differenceToFood) / (Math.PI / 2));
-  snake.turnRateMultiplier = nearestFood ? 1 + (settings.computerMaximumTurnRateMultiplier - 1) * offCourse * closeness : 1;
-  const turnRate = settings.computerBaseTurnRate * snake.turnRateMultiplier;
+  const closeness = snakeSettings.computerTappingDistancePixels > 0 ? Math.max(0, 1 - nearestDistance / snakeSettings.computerTappingDistancePixels) : 0;
+  const offCourse = Math.min(1, Math.abs(differenceToFood) / (snakeSettings.computerFullTappingAngleDegrees * Math.PI / 180));
+  snake.turnRateMultiplier = nearestFood ? 1 + (snakeSettings.computerMaximumTurnRateMultiplier - 1) * offCourse * closeness : 1;
+  const turnRate = snakeSettings.computerBaseTurnRate * snake.turnRateMultiplier;
   let wantedTurnVelocity;
   if (snake.randomSteeringSecondsLeft > 0) {
     // Random steering: a random amount between full left and full right, held for the whole time.
     snake.randomSteeringSecondsLeft -= elapsedSeconds;
-    wantedTurnVelocity = snake.randomSteeringAmount * settings.computerBaseTurnRate;
+    wantedTurnVelocity = snake.randomSteeringAmount * snakeSettings.computerBaseTurnRate;
   } else {
-    // Full turn rate while far off course, easing off over the last quarter radian, so it doesn't overshoot.
-    wantedTurnVelocity = Math.sign(differenceToFood) * Math.min(turnRate, Math.abs(differenceToFood) * 4);
+    // Full turn rate while far off course, easing off within the slowing angle of its course, so it doesn't overshoot.
+    wantedTurnVelocity = Math.sign(differenceToFood) * Math.min(turnRate, Math.abs(differenceToFood) / snakeSettings.computerSlowsWithinRadiansOfCourse);
   }
   // The turn eases in and out instead of starting at full rate, so a snake curves into a turn.
-  snake.turnVelocity += (wantedTurnVelocity - snake.turnVelocity) * (1 - Math.exp(-elapsedSeconds * settings.computerTurnSmoothingPerSecond));
+  snake.turnVelocity += (wantedTurnVelocity - snake.turnVelocity) * (1 - Math.exp(-elapsedSeconds * snakeSettings.computerTurnSmoothingPerSecond));
   const turn = snake.turnVelocity * elapsedSeconds;
   snake.headingRadians += turn;
 
   // Track turning in one direction; turning the other way starts the count over.
   if (turn !== 0 && Math.sign(turn) !== Math.sign(snake.sameDirectionTurnRadians)) snake.sameDirectionTurnRadians = 0;
   snake.sameDirectionTurnRadians += turn;
-  if (Math.abs(snake.sameDirectionTurnRadians) >= 2 * Math.PI) {
+  if (Math.abs(snake.sameDirectionTurnRadians) >= snakeSettings.computerRandomSteeringAfterRounds * 2 * Math.PI) {
     snake.sameDirectionTurnRadians = 0;
-    snake.randomSteeringSecondsLeft = settings.computerRandomSteeringSeconds;
+    snake.randomSteeringSecondsLeft = snakeSettings.computerRandomSteeringSeconds;
     snake.randomSteeringAmount = Math.random() * 2 - 1;
   }
 }
 
 function moveSnake(snake, elapsedSeconds) {
-  const step = currentSnakeSpeed() * elapsedSeconds;
+  const step = currentSnakeSpeed(snake) * elapsedSeconds;
   snake.headX = wrapCoordinate(snake.headX + Math.cos(snake.headingRadians) * step, viewWidth);
   snake.headY = wrapCoordinate(snake.headY + Math.sin(snake.headingRadians) * step, viewHeight);
   snake.distanceSinceLastBodyPoint += step;
@@ -353,10 +364,10 @@ function splitSnakeAt(snake, hitIndex, cutter) {
   const newHead = newSnakePoints[0], pointBehindNewHead = newSnakePoints[1];
   const heading = Math.atan2(newHead.y - pointBehindNewHead.y, newHead.x - pointBehindNewHead.x);
   const newSnake = createSnake(newHead.x, newHead.y, heading, newSnakePoints.slice(1), "computer");
-  newSnake.splitPartner = snake; newSnake.splitGraceSeconds = 0.8;
-  newSnake.straightSecondsLeft = settings.newSnakeStraightSeconds;
+  newSnake.splitPartner = snake; newSnake.splitGraceSeconds = settingsForSnake(newSnake).newSnakeGraceSeconds;
+  newSnake.straightSecondsLeft = settingsForSnake(newSnake).newSnakeStraightSeconds;
   // The new head starts near where the cut happened, often next to the snake that cut: no cutting at first.
-  newSnake.cuttingPausedSeconds = 0.8;
+  newSnake.cuttingPausedSeconds = settingsForSnake(newSnake).newSnakeGraceSeconds;
   snakes.push(newSnake);
   if (newSnake.bodyPoints.length < settings.minimumLivingBodyPointCount) killSnake(newSnake);
 }
@@ -383,7 +394,7 @@ function update(elapsedSeconds) {
   for (const snake of livingSnakes) {
     if (snake.deadForSeconds !== null) continue;
     const hitOnOther = snake.cuttingPausedSeconds > 0 ? null : findHitOnAnotherSnake(snake);
-    if (hitOnOther) { splitSnakeAt(hitOnOther.other, hitOnOther.hitIndex, snake); snake.cuttingPausedSeconds = CUTTING_PAUSE_SECONDS; continue; }
+    if (hitOnOther) { splitSnakeAt(hitOnOther.other, hitOnOther.hitIndex, snake); snake.cuttingPausedSeconds = settingsForSnake(snake).cuttingPauseSeconds; continue; }
     const hitIndex = findSelfHitIndex(snake);
     if (hitIndex !== -1) splitSnakeAt(snake, hitIndex, snake);
   }
