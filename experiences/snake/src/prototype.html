@@ -334,6 +334,12 @@ function findHitOnAnotherSnake(snake) {
 // (for a snake that hit itself, that's its own head part), growing it like food does.
 // Either piece shorter than the starving length dies.
 function splitSnakeAt(snake, hitIndex, cutter) {
+  // If either piece would be too short to live after the cut, the whole snake dies at once instead,
+  // without a cut (decided by the human, 2026-11-29). The new snake's head takes one of its points.
+  const headPartLength = hitIndex - Math.ceil(settings.shareLostAtCut * hitIndex);
+  const detachedLength = snake.bodyPoints.length - hitIndex;
+  const newSnakeLength = detachedLength - Math.min(detachedLength, Math.ceil(settings.shareLostAtCut * detachedLength)) - 1;
+  if (headPartLength < settings.minimumLivingBodyPointCount || newSnakeLength < settings.minimumLivingBodyPointCount) { killSnake(snake); return; }
   const detachedBodyPoints = snake.bodyPoints.splice(hitIndex);
   const lostFromHeadPart = Math.ceil(settings.shareLostAtCut * snake.bodyPoints.length);
   snake.bodyPoints.splice(snake.bodyPoints.length - lostFromHeadPart);
