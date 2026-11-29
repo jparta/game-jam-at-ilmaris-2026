@@ -62,17 +62,18 @@ const PLAYER_COLOR = "#000000", COMPUTER_COLOR = "#9a9a9a";
 // inside its turning circle.
 const SETTING_DEFINITIONS = {
   snakeSpeedPixelsPerSecond: { label: "snake speed at the start, pixels per second", min: 30, max: 400, step: 5, value: 200 },
-  playerBaseTurnRate: { label: "player turn rate, radians per second", min: 0.5, max: 8, step: 0.1, value: 1.5 },
+  playerBaseTurnRate: { label: "player turn rate, radians per second", min: 0.5, max: 8, step: 0.1, value: 1 },
   extraTurnRatePerTap: { label: "extra turn rate per quick tap", min: 0, max: 1, step: 0.01, value: 1 },
   maximumTurnRateMultiplier: { label: "most turn rate from tapping, ×", min: 1, max: 10, step: 0.1, value: 8 },
   turningContinuesAfterReleaseSeconds: { label: "turning continues after release, s", min: 0, max: 0.5, step: 0.01, value: 0.05 },
-  turnRateSmoothingPerSecond: { label: "turn rate smoothing, per second", min: 1, max: 30, step: 1, value: 10 },
+  turnRateSmoothingPerSecond: { label: "turn rate smoothing, per second", min: 1, max: 30, step: 1, value: 22 },
   foodRadiusPixels: { label: "food size (radius), pixels", min: 1, max: 30, step: 0.5, value: 8 },
+  secondsBetweenFoodSpawns: { label: "seconds between food spawns, at least", min: 0, max: 10, step: 0.1, value: 1 },
   foodOnScreen: { label: "food on screen with one snake", min: 1, max: 60, step: 1, value: 6 },
   extraFoodPerAdditionalSnake: { label: "extra food per additional snake", min: 0, max: 20, step: 0.5, value: 3 },
   speedGainPerMinute: { label: "speed gain per minute of a session, pixels per second", min: 0, max: 400, step: 1, value: 100 },
-  bodyPointsGainedPerFood: { label: "length gained per food (body points)", min: 1, max: 100, step: 1, value: 30 },
-  shrinkBodyPointsPerSecond: { label: "shrinking, body points per second", min: 0, max: 20, step: 0.5, value: 5 },
+  bodyPointsGainedPerFood: { label: "length gained per food (body points)", min: 1, max: 100, step: 1, value: 50 },
+  shrinkBodyPointsPerSecond: { label: "shrinking, body points per second", min: 0, max: 20, step: 0.5, value: 7 },
   minimumLivingBodyPointCount: { label: "starves below (body points)", min: 2, max: 60, step: 1, value: 15 },
   computerBaseTurnRate: { label: "computer turn rate, radians per second", min: 0.5, max: 8, step: 0.1, value: 2.5 },
   computerRandomSteeringSeconds: { label: "computer random steering after a full round, s", min: 0, max: 2, step: 0.05, value: 0.25 },
@@ -171,9 +172,12 @@ function spawnPlayer() {
 }
 function addFood() { foods.push({ x: Math.random() * viewWidth, y: Math.random() * viewHeight }); }
 const resetButton = document.getElementById("reset-button");
+let secondsUntilFoodSpawn = 0;
 function restartSession() {
-  snakes = []; foods = []; secondsUntilRestart = null; sessionSeconds = 0;
+  snakes = []; foods = []; secondsUntilRestart = null; sessionSeconds = 0; secondsUntilFoodSpawn = 0;
   spawnPlayer();
+  // A new session starts with the food already out; the spawn limit applies from then on.
+  while (foods.length < settings.foodOnScreen) addFood();
   resetButton.classList.remove("visible");
 }
 // The button keeps no focus, so the arrow keys keep steering after a click.
@@ -307,7 +311,9 @@ function update(elapsedSeconds) {
   // until the count drops below the target.
   const livingSnakeCount = snakes.filter(snake => snake.deadForSeconds === null).length;
   const targetFoodCount = Math.round(settings.foodOnScreen + settings.extraFoodPerAdditionalSnake * Math.max(0, livingSnakeCount - 1));
-  while (foods.length < targetFoodCount) addFood();
+  // Eaten food comes back one item at a time, at most one per "seconds between food spawns".
+  secondsUntilFoodSpawn = Math.max(0, secondsUntilFoodSpawn - elapsedSeconds);
+  if (foods.length < targetFoodCount && secondsUntilFoodSpawn === 0) { addFood(); secondsUntilFoodSpawn = settings.secondsBetweenFoodSpawns; }
   const livingSnakes = snakes.filter(snake => snake.deadForSeconds === null);
   for (const snake of livingSnakes) {
     if (snake.controlledBy === "player") steerPlayer(snake, elapsedSeconds); else steerComputer(snake, elapsedSeconds);

@@ -44,3 +44,5 @@
 ## 2026-11-30
 
 - **Tuned settings.** Decided by the human: the pasted settings are the defaults (turn rate 1.5, +100% per tap up to ×8, turning continues 0.05 s, food radius 8, 6 food plus 3 per additional snake).
+- **Tuned settings again.** Decided by the human: turn rate 1, smoothing 22, 50 points per food, shrinking 7 per second.
+- **Food spawn rate.** Decided by the human: limit how fast food spawns. The agent made eaten food come back at most one item per second, a slider.
