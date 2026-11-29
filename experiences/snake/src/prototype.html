@@ -68,15 +68,17 @@ const SETTING_DEFINITIONS = {
   turningContinuesAfterReleaseSeconds: { label: "turning continues after release, s", min: 0, max: 0.5, step: 0.01, value: 0.05 },
   turnRateSmoothingPerSecond: { label: "turn rate smoothing, per second", min: 1, max: 30, step: 1, value: 22 },
   foodRadiusPixels: { label: "food size (radius), pixels", min: 1, max: 30, step: 0.5, value: 8 },
-  secondsBetweenFoodSpawns: { label: "seconds between food spawns, at least", min: 0, max: 10, step: 0.1, value: 1 },
+  secondsBetweenFoodSpawns: { label: "seconds between food spawns, at least", min: 0, max: 10, step: 0.1, value: 0.5 },
   foodOnScreen: { label: "food on screen with one snake", min: 1, max: 60, step: 1, value: 6 },
-  extraFoodPerAdditionalSnake: { label: "extra food per additional snake", min: 0, max: 20, step: 0.5, value: 3 },
+  extraFoodPerAdditionalSnake: { label: "extra food per additional snake", min: 0, max: 20, step: 0.5, value: 4 },
   speedGainPerMinute: { label: "speed gain per minute of a session, pixels per second", min: 0, max: 400, step: 1, value: 100 },
   bodyPointsGainedPerFood: { label: "length gained per food (body points)", min: 1, max: 100, step: 1, value: 50 },
-  shrinkBodyPointsPerSecond: { label: "shrinking, body points per second", min: 0, max: 20, step: 0.5, value: 7 },
+  shrinkBodyPointsPerSecond: { label: "shrinking, body points per second", min: 0, max: 20, step: 0.5, value: 4 },
   minimumLivingBodyPointCount: { label: "starves below (body points)", min: 2, max: 60, step: 1, value: 15 },
   computerBaseTurnRate: { label: "computer turn rate, radians per second", min: 0.5, max: 8, step: 0.1, value: 2.5 },
-  computerRandomSteeringSeconds: { label: "computer random steering after a full round, s", min: 0, max: 2, step: 0.05, value: 0.25 },
+  shareLostAtCut: { label: "share of each piece lost at a cut, given to the cutter", min: 0, max: 0.5, step: 0.01, value: 0.1 },
+  newSnakeStraightSeconds: { label: "new snake goes straight after a cut, s", min: 0, max: 3, step: 0.05, value: 0.5 },
+  computerRandomSteeringSeconds: { label: "computer random steering after a full round, s", min: 0, max: 2, step: 0.05, value: 0.5 },
 };
 const settingDefaults = () => Object.fromEntries(Object.entries(SETTING_DEFINITIONS).map(([key, definition]) => [key, definition.value]));
 
@@ -154,6 +156,7 @@ function createSnake(headX, headY, headingRadians, bodyPoints, controlledBy) {
     cuttingPausedSeconds: 0,
     // Computer only: how far it has turned in one direction without turning the other way.
     sameDirectionTurnRadians: 0, randomSteeringSecondsLeft: 0, randomSteeringAmount: 0,
+    straightSecondsLeft: 0, // a snake made by a cut keeps its heading this long before steering
   };
 }
 let snakes = [];
@@ -202,6 +205,7 @@ function steerPlayer(snake, elapsedSeconds) {
 }
 
 function steerComputer(snake, elapsedSeconds) {
+  if (snake.straightSecondsLeft > 0) { snake.straightSecondsLeft -= elapsedSeconds; return; }
   // Heads for the nearest food, with a slowly changing random offset.
   snake.secondsUntilWanderChange -= elapsedSeconds;
   if (snake.secondsUntilWanderChange <= 0) {
@@ -289,16 +293,27 @@ function findHitOnAnotherSnake(snake) {
 // The body behind the hit point becomes a new computer snake, with its head at the hit point,
 // moving the way the body was moving there. The head part keeps its controller.
 // Either part shorter than the starving length dies.
-function splitSnakeAt(snake, hitIndex) {
+// The body behind the hit point becomes a new computer snake, moving the way the body was moving
+// there. The head part keeps its controller. Each piece loses a share of its length at the cut:
+// the head part at its tail, the new snake at its head. That length goes to the snake that cut
+// (for a snake that hit itself, that's its own head part), growing it like food does.
+// Either piece shorter than the starving length dies.
+function splitSnakeAt(snake, hitIndex, cutter) {
   const detachedBodyPoints = snake.bodyPoints.splice(hitIndex);
+  const lostFromHeadPart = Math.ceil(settings.shareLostAtCut * snake.bodyPoints.length);
+  snake.bodyPoints.splice(snake.bodyPoints.length - lostFromHeadPart);
   snake.targetBodyPointCount = snake.bodyPoints.length;
+  const lostFromNewSnake = Math.min(detachedBodyPoints.length, Math.ceil(settings.shareLostAtCut * detachedBodyPoints.length));
+  const newSnakePoints = detachedBodyPoints.slice(lostFromNewSnake);
+  cutter.targetBodyPointCount += lostFromHeadPart + lostFromNewSnake;
   if (snake.bodyPoints.length < settings.minimumLivingBodyPointCount) killSnake(snake);
-  if (detachedBodyPoints.length < 2) return;
-  const newHead = detachedBodyPoints[0], pointBehindNewHead = detachedBodyPoints[1];
+  if (newSnakePoints.length < 2) return;
+  const newHead = newSnakePoints[0], pointBehindNewHead = newSnakePoints[1];
   const heading = Math.atan2(newHead.y - pointBehindNewHead.y, newHead.x - pointBehindNewHead.x);
-  const newSnake = createSnake(newHead.x, newHead.y, heading, detachedBodyPoints.slice(1), "computer");
+  const newSnake = createSnake(newHead.x, newHead.y, heading, newSnakePoints.slice(1), "computer");
   newSnake.splitPartner = snake; newSnake.splitGraceSeconds = 0.8;
-  // The new head starts where the cut happened, often on top of the snake that cut: no cutting at first.
+  newSnake.straightSecondsLeft = settings.newSnakeStraightSeconds;
+  // The new head starts near where the cut happened, often next to the snake that cut: no cutting at first.
   newSnake.cuttingPausedSeconds = 0.8;
   snakes.push(newSnake);
   if (newSnake.bodyPoints.length < settings.minimumLivingBodyPointCount) killSnake(newSnake);
@@ -325,9 +340,9 @@ function update(elapsedSeconds) {
   for (const snake of livingSnakes) {
     if (snake.deadForSeconds !== null) continue;
     const hitOnOther = snake.cuttingPausedSeconds > 0 ? null : findHitOnAnotherSnake(snake);
-    if (hitOnOther) { splitSnakeAt(hitOnOther.other, hitOnOther.hitIndex); snake.cuttingPausedSeconds = CUTTING_PAUSE_SECONDS; continue; }
+    if (hitOnOther) { splitSnakeAt(hitOnOther.other, hitOnOther.hitIndex, snake); snake.cuttingPausedSeconds = CUTTING_PAUSE_SECONDS; continue; }
     const hitIndex = findSelfHitIndex(snake);
-    if (hitIndex !== -1) splitSnakeAt(snake, hitIndex);
+    if (hitIndex !== -1) splitSnakeAt(snake, hitIndex, snake);
   }
   for (const snake of snakes) if (snake.deadForSeconds !== null) snake.deadForSeconds += elapsedSeconds;
   snakes = snakes.filter(snake => snake.deadForSeconds === null || snake.deadForSeconds < SECONDS_TO_FADE_OUT_DEAD_SNAKE);

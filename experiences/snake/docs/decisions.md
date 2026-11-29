@@ -46,3 +46,6 @@
 - **Tuned settings.** Decided by the human: the pasted settings are the defaults (turn rate 1.5, +100% per tap up to ×8, turning continues 0.05 s, food radius 8, 6 food plus 3 per additional snake).
 - **Tuned settings again.** Decided by the human: turn rate 1, smoothing 22, 50 points per food, shrinking 7 per second.
 - **Food spawn rate.** Decided by the human: limit how fast food spawns. The agent made eaten food come back at most one item per second, a slider.
+- **Tuned settings again.** Decided by the human: food back every 0.5 s at most, 4 extra food per additional snake, shrinking 4 per second, computer random steering 0.5 s.
+- **Mass at a cut.** Decided by the human: the pieces from a split lose 10% of their length, the head part at its tail and the new snake at its head; that length is added to the snake that cut.
+- **New snake's heading.** Decided by the human: the new snake starts with the heading of the segment that became its head. It already did; it then turned toward food right away. The agent added a short straight run (0.5 s, a slider) before it steers.
