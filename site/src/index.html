@@ -80,7 +80,8 @@ function placeHolderOver(rectangle) {
 function openExperience(experience, square) {
   openedFromSquare = square;
   const frame = document.createElement("iframe");
-  frame.src = experience.page;
+  // A fresh address every time, so the browser never shows an older cached copy of the experience.
+  frame.src = `${experience.page}?loaded=${Date.now()}`;
   frame.title = experience.name;
   frame.allow = "clipboard-write; clipboard-read";
   frameHolder.replaceChildren(frame);

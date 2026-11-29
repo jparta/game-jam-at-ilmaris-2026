@@ -39,3 +39,4 @@
 - **Back to the previous settings.** Decided by the human: the settings from 2026-11-28 are more reasonable; the 2026-11-29 ones are reverted.
 - **Tuned settings, third time.** Decided by the human: the settings pasted later on 2026-11-29 are the defaults.
 - **Food size slider.** Decided by the human: a slider for the food's size.
+- **Tuned settings, fourth time.** Decided by the human: 5 food plus 5 per additional snake, speed gain 100 px/s per minute, 30 points per food; the rest as before.
