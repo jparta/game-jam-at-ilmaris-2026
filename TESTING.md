@@ -24,9 +24,13 @@ To see how an experience behaves over time, run it faster than real time instead
 2. Call the experience's own `update(1/60)` in a loop, once per simulated frame (60 per simulated second).
 3. Read the state afterwards.
 
+The browser pane's size can change between turns, which changes the play area. For results that should be comparable, set the experience's play-area size (for example `viewWidth` and `viewHeight` in Snake) inside the test itself, before every update.
+
+A long run blocks the page and can time out the tool call. Run it as an async loop that yields between batches (a MessageChannel message, which isn't slowed down like timers in a background tab), store the results on `window`, and read them in later calls.
+
 Timing that an experience measures with the real clock (for example, how long ago a key was released) does not move forward in the fast loop. Set such values by hand in the test.
 
-Sixty one-minute Snake games run in about 12 seconds. To compare settings, run many games per setting (for example 30) and compare averages.
+Sixty one-minute Snake games run in about 12 seconds. A larger time step runs faster. In Snake (2026-11-29, 200 games of 40 s with 6 computer snakes per step size), steps of 1/30 and 1/20 s gave the same averages as 1/60 s within the run-to-run noise (food per snake-minute, cuts per game, living snakes) at 2 and 3 times the speed; 1/10 s did not (13% less food, 9% fewer cuts). The real game never takes a step longer than 1/20 s either. So use 1/20 s for averages, and check a finding again at 1/60 s if it is close. To compare settings, run many games per setting (for example 30) and compare averages.
 
 ## Seeing movement in a still image: trails
 To see how things move without recording video, draw a trail behind each moving thing and take a screenshot:
