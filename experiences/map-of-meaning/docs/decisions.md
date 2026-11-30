@@ -41,3 +41,8 @@
 - **2026-11-30 — Navigation.** Decided by the human: the up and down arrows change the depth; two fingers pan and pinching zooms on a trackpad; the wheel zooms and dragging pans with a mouse. The agent stopped the automatic fitting once the exper moves the view, until the next word.
 - **2026-11-30 — Seconds per node.** Decided by the human: no longer adjustable (0.12 s).
 - **2026-11-30 — Layout methods replace each other.** Asked for by the human after the stacked methods didn't fix a leaf on the wrong side of a loop: the methods are now chosen one at a time, and there is an "own" method with a polynomial pull between a word and its parent. The agent added an optional pull of leaves to the outside of their neighbour.
+- **2026-11-30 — Settings panel.** Decided by the human: settings in categories, with copy and paste.
+- **2026-11-30 — Defaults.** Decided by the human: languages fi en sv ar ja; starting depth 4; keep the current layout method.
+- **2026-11-30 — Reset button.** Decided by the human: it appears as soon as the network has been found to the current depth. (The human noted that editing the word could replace the reset button; not decided.)
+- **2026-11-30 — Word links.** Decided by the human: clicking a word opens its Wiktionary page. The agent opens it in a new tab, at the word's language section.
+- **2026-11-30 — Words in other languages.** The human reported Russian words weren't accepted. The agent made the typed word's language any known language with a section on the page, and dropped marks that page titles leave out.

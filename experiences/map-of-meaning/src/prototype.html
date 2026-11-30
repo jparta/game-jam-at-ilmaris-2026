@@ -10,9 +10,9 @@
   #reset-button {
     position: fixed; top: 16px; right: 16px; width: 36px; height: 36px; padding: 0;
     border: 0; background: transparent; cursor: pointer;
-    opacity: 0; pointer-events: none; transition: opacity 3s ease-in;
+    opacity: 0; pointer-events: none; transition: opacity 1.5s ease-in; /* fading out (halved on 2026-11-30) */
   }
-  #reset-button.visible { opacity: 1; pointer-events: auto; }
+  #reset-button.visible { opacity: 1; pointer-events: auto; transition: opacity 3s ease-in; } /* fading in */
   #credit {
     position: fixed; left: 0; bottom: 0; padding: 2px 6px; font-size: 11px; color: #333;
     background: rgba(255, 255, 255, 0.7);
@@ -26,6 +26,7 @@
   }
   #prototype-controls details { flex-basis: 100%; }
   #prototype-controls summary { cursor: pointer; font-weight: bold; }
+  .setting-category { margin-top: 4px; }
   .layout-setting { display: grid; grid-template-columns: 1fr 120px 52px; gap: 6px; align-items: center; margin-top: 3px; }
 </style>
 </head>
@@ -39,9 +40,12 @@
 </button>
 <div id="credit">Translations: <a href="https://en.wiktionary.org/" target="_blank" rel="noopener">Wiktionary contributors</a>, <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a></div>
 <div id="prototype-controls">
-  <label>languages <input id="languages-input" value="fi de fr" size="10"></label>
   <span id="readout"></span>
-  <details><summary>sizes and layout forces</summary><div id="layout-settings"></div></details>
+  <details><summary>settings</summary>
+    <div id="layout-settings"></div>
+    <div style="margin-top:6px"><button id="copy-settings-button" type="button">copy settings</button> <button id="paste-settings-button" type="button">paste settings</button> <span id="copy-status"></span></div>
+  </details>
+  <label id="languages-row" class="layout-setting">languages <input id="languages-input" value="fi en sv ar ja" size="14"></label>
 </div>
 <script>
 // ---------- connection to the site (decided by the human, 2026-11-30: messages, not the site reaching in) ----------
@@ -120,6 +124,8 @@ const API_USER_AGENT = "MapOfMeaning/0.1 (browser game prototype)";
 const LANGUAGE_NAMES = {
   en: "English", fi: "Finnish", sv: "Swedish", de: "German", fr: "French", es: "Spanish", it: "Italian",
   nl: "Dutch", et: "Estonian", pt: "Portuguese", da: "Danish", no: "Norwegian", nb: "Norwegian Bokmål", pl: "Polish",
+  ru: "Russian", uk: "Ukrainian", ar: "Arabic", ja: "Japanese", zh: "Chinese", ko: "Korean", el: "Greek", tr: "Turkish",
+  hu: "Hungarian", cs: "Czech", la: "Latin", he: "Hebrew", hi: "Hindi", fa: "Persian", is: "Icelandic",
 };
 const MAXIMUM_TRANSLATIONS_PER_LANGUAGE = 2; // first translation from each of the first two sense tables
 const MAXIMUM_ENGLISH_GLOSSES = 3;
@@ -233,8 +239,16 @@ async function translationsOfEnglishWord(word) {
   return results;
 }
 
+// Translation tables can write a word with marks its page title leaves out: Arabic vowel marks, Latin
+// macrons and breves, Russian and Ukrainian stress marks. The page title drops them (2026-11-30).
+function pageTitleFor(word, languageCode) {
+  if (languageCode === "ar" || languageCode === "fa") return word.replace(/[ً-ٰٟ]/g, "");
+  if (languageCode === "la") return word.normalize("NFD").replace(/[̄̆]/g, "").normalize("NFC");
+  if (languageCode === "ru" || languageCode === "uk") return word.normalize("NFD").replace(/́/g, "").normalize("NFC");
+  return word;
+}
 async function englishGlossesOfWord(word, languageCode, followedInflection = false) {
-  const wikitext = await fetchWikitext(word);
+  const wikitext = await fetchWikitext(pageTitleFor(word, languageCode));
   if (!wikitext) return [];
   const section = languageSection(wikitext, LANGUAGE_NAMES[languageCode] || languageCode);
   const glosses = [];
@@ -259,12 +273,15 @@ async function englishGlossesOfWord(word, languageCode, followedInflection = fal
 const neighboursOf = (word, language) => (language === "en" ? translationsOfEnglishWord(word) : englishGlossesOfWord(word, language));
 
 // The typed word's language: English if its page has English translation tables, otherwise the
-// first chosen language whose section exists on the page. null when the word is not found.
+// first chosen language whose section exists on the page, otherwise any known language (LANGUAGE_NAMES)
+// whose section exists (2026-11-30: before that, a Russian word such as "рог" wasn't found unless
+// Russian was among the chosen languages). null when the word is not found.
 async function detectLanguage(word) {
   const wikitext = await fetchWikitext(word);
   if (!wikitext) return null;
   if (/\{\{trans-top|\{\{see translation subpage/.test(languageSection(wikitext, "English"))) return "en";
   for (const code of chosenLanguageCodes()) if (languageSection(wikitext, LANGUAGE_NAMES[code] || code)) return code;
+  for (const code of Object.keys(LANGUAGE_NAMES)) if (code !== "en" && languageSection(wikitext, LANGUAGE_NAMES[code])) return code;
   return null;
 }
 
@@ -277,7 +294,9 @@ const VIEW_MARGIN_FRACTION = 0.05;            // labels stay at least 5% of the 
 const TYPED_WORD_RIGHT_EDGE_FRACTION = { x: 0.35, y: 0.5 };
 const MINIMUM_DEPTH = 1, MAXIMUM_DEPTH = 8;
 const NOT_FOUND_FLASH_SECONDS = 0.8;
-const SECONDS_BEFORE_RESET_BUTTON_APPEARS = 8; // after a network starts, as in the other experiences
+// The reset button fades in once the network is complete to the current depth (decided by the human,
+// 2026-11-30; it was 8 seconds after the network started): every visible word above the depth limit has
+// its neighbours, and no word within the limit is waiting to appear.
 
 const canvas = document.getElementById("canvas");
 const context = canvas.getContext("2d");
@@ -301,7 +320,7 @@ let notFoundFlashSeconds = 0;
 let rootNode = null;             // the typed word's node
 let networkNodesByKey = new Map(); // "language|word" -> node
 let networkEdges = [];             // [nodeA, nodeB]
-let depthLimit = 3;
+let depthLimit = 4; // the starting depth (decided by the human, 2026-11-30)
 let revealQueue = [];            // nodes waiting to appear, in breadth-first order
 let secondsUntilNextReveal = 0;
 let cameraScale = 1, cameraCenterX = 0, cameraCenterY = 0;
@@ -370,6 +389,12 @@ function updateLabelSizes(elapsedSeconds) {
 }
 const isVisible = node => node.revealed && node.depth <= depthLimit;
 function forEachVisible(callback) { for (const node of networkNodesByKey.values()) if (isVisible(node)) callback(node); }
+function isNetworkComplete() {
+  if (revealQueue.some(node => node.depth <= depthLimit)) return false;
+  let complete = true;
+  forEachVisible(node => { if (node.depth < depthLimit && !node.childrenReceived) complete = false; });
+  return complete;
+}
 
 async function requestChildren(node) {
   if (node.childrenRequested || node.depth >= depthLimit) return;
@@ -377,6 +402,7 @@ async function requestChildren(node) {
   const startCountAtRequest = startCount;
   const found = await neighboursOf(node.word, node.language);
   if (startCountAtRequest !== startCount) return; // a new word was typed meanwhile
+  node.childrenReceived = true;
   for (const { word, language } of found) {
     // One node per word and language; a translation to a word already shown only adds a line.
     const key = nodeKey(word, language);
@@ -468,14 +494,30 @@ window.addEventListener("wheel", event => {
   else if (looksLikeMouseWheel(event)) zoomCameraAt(event.clientX, event.clientY, Math.exp(-Math.sign(event.deltaY) * 0.2));
   else panCameraByScreenPixels(event.deltaX, event.deltaY);
 }, { passive: false });
-let dragFrom = null;
-canvas.addEventListener("mousedown", event => { if (event.button === 0 && rootNode) dragFrom = { x: event.clientX, y: event.clientY }; });
+// A click on a word (the mouse moved less than 5 pixels between press and release, so not a drag)
+// opens the word's Wiktionary page in a new tab, at its language's section (decided by the human,
+// 2026-11-30).
+let dragFrom = null, dragDistancePixels = 0;
+canvas.addEventListener("mousedown", event => {
+  if (event.button === 0 && rootNode) { dragFrom = { x: event.clientX, y: event.clientY }; dragDistancePixels = 0; }
+});
 window.addEventListener("mousemove", event => {
   if (!dragFrom) return;
+  dragDistancePixels += Math.hypot(event.clientX - dragFrom.x, event.clientY - dragFrom.y);
   panCameraByScreenPixels(dragFrom.x - event.clientX, dragFrom.y - event.clientY);
   dragFrom = { x: event.clientX, y: event.clientY };
 });
-window.addEventListener("mouseup", () => { dragFrom = null; });
+window.addEventListener("mouseup", () => {
+  const wasClick = dragFrom && dragDistancePixels < 5;
+  dragFrom = null;
+  if (!wasClick) return;
+  const clicked = hoveredNode();
+  if (clicked) window.open(wiktionaryAddress(clicked), "_blank", "noopener");
+});
+function wiktionaryAddress(node) {
+  const sectionName = (LANGUAGE_NAMES[node.language] || "").replace(/ /g, "_");
+  return `https://en.wiktionary.org/wiki/${encodeURIComponent(pageTitleFor(node.word, node.language).replace(/ /g, "_"))}${sectionName ? "#" + encodeURIComponent(sectionName) : ""}`;
+}
 
 // ---------- network layout ----------
 // Every frame, each visible word's velocity gets pushes from the chosen layout method (and from the
@@ -514,24 +556,36 @@ const MINIMUM_GAP_FOR_REPULSION = 10;
 const MAXIMUM_VELOCITY_CHANGE_PER_FRAME = 60;
 const LAYOUT_METHODS = ["current", "ForceAtlas2", "LinLog", "stress", "own"];
 const LAYOUT_SETTINGS_DEFINITIONS = {
-  biggerLanguageSizeMultiplier: { label: "bigger language's size x", min: 1, max: 3, step: 0.05, value: 1.8 },
-  languageSizeChangeSeconds: { label: "size change seconds", min: 0, max: 2, step: 0.05, value: 0.3 },
-  layoutMethod: { label: "layout method", type: "choice", options: LAYOUT_METHODS, value: "current" },
-  forceAtlasAttraction: { label: "ForceAtlas2: line pull ka", min: 0.001, max: 0.1, step: 0.001, value: 0.02 },
-  linLogConstant: { label: "LinLog: constant c", min: 0.1, max: 10, step: 0.1, value: 3 },
-  stressStrength: { label: "stress: strength", min: 0, max: 0.2, step: 0.001, value: 0.04 },
-  ownParentExponent: { label: "own: parent pull exponent", min: 1, max: 5, step: 0.1, value: 3 },
-  ownParentStrength: { label: "own: parent pull strength", min: 0, max: 0.5, step: 0.005, value: 0.04 },
-  ownLeafOutside: { label: "own: leaves away from the neighbour's other neighbours", type: "boolean", value: true },
-  ownLeafOutsideStrength: { label: "own: leaves outside, strength", min: 0, max: 0.2, step: 0.005, value: 0.03 },
-  hubAttraction: { label: "extra: hub attraction", type: "boolean", value: false },
-  hubAttractionStrength: { label: "extra: hub attraction strength", min: 0, max: 0.1, step: 0.001, value: 0.01 },
-  leafUnitRepulsion: { label: "extra: leaf-unit repulsion", type: "boolean", value: false },
-  leafUnitRepulsionStrength: { label: "extra: leaf-unit repulsion strength", min: 0, max: 200000, step: 1000, value: 30000 },
+  biggerLanguageSizeMultiplier: { category: "Languages and sizes", label: "bigger language's size x", min: 1, max: 3, step: 0.05, value: 1.8 },
+  languageSizeChangeSeconds: { category: "Languages and sizes", label: "size change seconds", min: 0, max: 2, step: 0.05, value: 0.3 },
+  layoutMethod: { category: "Layout", label: "layout method", type: "choice", options: LAYOUT_METHODS, value: "current" },
+  forceAtlasAttraction: { category: "Layout", label: "ForceAtlas2: line pull ka", min: 0.001, max: 0.1, step: 0.001, value: 0.02 },
+  linLogConstant: { category: "Layout", label: "LinLog: constant c", min: 0.1, max: 10, step: 0.1, value: 3 },
+  stressStrength: { category: "Layout", label: "stress: strength", min: 0, max: 0.2, step: 0.001, value: 0.04 },
+  ownParentExponent: { category: "Layout", label: "own: parent pull exponent", min: 1, max: 5, step: 0.1, value: 3 },
+  ownParentStrength: { category: "Layout", label: "own: parent pull strength", min: 0, max: 0.5, step: 0.005, value: 0.04 },
+  ownLeafOutside: { category: "Layout", label: "own: leaves away from the neighbour's other neighbours", type: "boolean", value: true },
+  ownLeafOutsideStrength: { category: "Layout", label: "own: leaves outside, strength", min: 0, max: 0.2, step: 0.005, value: 0.03 },
+  hubAttraction: { category: "Layout extras", label: "extra: hub attraction", type: "boolean", value: false },
+  hubAttractionStrength: { category: "Layout extras", label: "extra: hub attraction strength", min: 0, max: 0.1, step: 0.001, value: 0.01 },
+  leafUnitRepulsion: { category: "Layout extras", label: "extra: leaf-unit repulsion", type: "boolean", value: false },
+  leafUnitRepulsionStrength: { category: "Layout extras", label: "extra: leaf-unit repulsion strength", min: 0, max: 200000, step: 1000, value: 30000 },
 };
 const layoutSettings = structuredClone(LAYOUT_SETTINGS_DEFINITIONS);
-(function buildLayoutSettingRows() {
+// The settings are shown in categories that open and close (decided by the human, 2026-11-30). The
+// languages box sits in the first category.
+const LAYOUT_SETTING_CATEGORIES = ["Languages and sizes", "Layout", "Layout extras"];
+function buildLayoutSettingRows() {
   const holder = document.getElementById("layout-settings");
+  const languagesRow = document.getElementById("languages-row");
+  holder.replaceChildren();
+  const groups = new Map(LAYOUT_SETTING_CATEGORIES.map(name => {
+    const group = document.createElement("details"); group.className = "setting-category";
+    const summary = document.createElement("summary"); summary.textContent = name; group.append(summary);
+    holder.append(group);
+    return [name, group];
+  }));
+  groups.get("Languages and sizes").append(languagesRow);
   for (const setting of Object.values(layoutSettings)) {
     const row = document.createElement("label"); row.className = "layout-setting";
     const name = document.createElement("span"); name.textContent = setting.label;
@@ -552,9 +606,47 @@ const layoutSettings = structuredClone(LAYOUT_SETTINGS_DEFINITIONS);
       shown.textContent = setting.value;
       input.addEventListener("input", () => { setting.value = Number(input.value); shown.textContent = input.value; });
     }
-    row.append(name, input, shown); holder.append(row);
+    row.append(name, input, shown); groups.get(setting.category).append(row);
   }
-})();
+}
+buildLayoutSettingRows();
+// Copy and paste: the languages and every setting above, as JSON. Unknown keys are ignored.
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); return true; } catch {}
+  const area = Object.assign(document.createElement("textarea"), { value: text });
+  document.body.append(area); area.select();
+  const copied = document.execCommand("copy"); area.remove();
+  return copied;
+}
+async function readPastedText() {
+  try { return await navigator.clipboard.readText(); } catch {}
+  return prompt("Paste the settings here:") || "";
+}
+const copyStatus = document.getElementById("copy-status");
+function showCopyStatus(text) { copyStatus.textContent = text; setTimeout(() => (copyStatus.textContent = ""), 1500); }
+document.getElementById("copy-settings-button").addEventListener("click", async event => {
+  event.currentTarget.blur();
+  const values = { languages: languagesInput.value };
+  for (const [key, setting] of Object.entries(layoutSettings)) values[key] = setting.value;
+  showCopyStatus((await copyText(JSON.stringify({ experience: "map-of-meaning", settings: values }, null, 2))) ? "copied" : "copy failed");
+});
+document.getElementById("paste-settings-button").addEventListener("click", async event => {
+  event.currentTarget.blur();
+  let pasted;
+  try { pasted = JSON.parse(await readPastedText()); } catch { pasted = null; }
+  const values = pasted && (pasted.settings || pasted);
+  let count = 0;
+  if (values && typeof values === "object") {
+    if (typeof values.languages === "string") { languagesInput.value = values.languages; count++; }
+    for (const [key, setting] of Object.entries(layoutSettings)) {
+      const value = values[key];
+      const fits = setting.type === "choice" ? setting.options.includes(value) : setting.type === "boolean" ? typeof value === "boolean" : Number.isFinite(value);
+      if (fits) { setting.value = value; count++; }
+    }
+  }
+  if (count) buildLayoutSettingRows();
+  showCopyStatus(count ? `pasted ${count}` : "nothing to paste");
+});
 // Lines between every pair of visible words (breadth first from each word), for stress. Recomputed
 // only when the word, or the number of visible words or lines, changes.
 let graphDistancesKey = "", graphDistances = new Map();
@@ -745,7 +837,7 @@ function update(elapsedSeconds) {
   notFoundFlashSeconds = Math.max(0, notFoundFlashSeconds - elapsedSeconds);
   if (rootNode) {
     secondsSinceNetworkStarted += elapsedSeconds;
-    if (secondsSinceNetworkStarted >= SECONDS_BEFORE_RESET_BUTTON_APPEARS) resetButton.classList.add("visible");
+    if (isNetworkComplete()) resetButton.classList.add("visible");
     secondsUntilNextReveal -= elapsedSeconds;
     while (secondsUntilNextReveal <= 0 && revealQueue.length) {
       const node = revealQueue.find(candidate => candidate.depth <= depthLimit);
@@ -761,7 +853,7 @@ function update(elapsedSeconds) {
     updateCamera(elapsedSeconds);
   }
   let visibleCount = 0; if (rootNode) forEachVisible(() => visibleCount++);
-  readout.textContent = `depth ${depthLimit} (up and down arrows) · zoom ×${cameraScale.toFixed(2)}${cameraMovedByExper ? " (yours; a new word fits again)" : ""} · nodes ${visibleCount} · requests waiting ${requestsInFlight + waitingRequests.length}`
+  readout.textContent = `click a word: Wiktionary · depth ${depthLimit} (up and down arrows) · zoom ×${cameraScale.toFixed(2)}${cameraMovedByExper ? " (yours; a new word fits again)" : ""} · nodes ${visibleCount} · requests waiting ${requestsInFlight + waitingRequests.length}`
     + (rootNode ? ` · start language ${rootNode.language}` : "")
     + ` · request spacing ${requestIntervalMilliseconds.toFixed(0)} ms · sent in last 30 s ${recentRequestTimesMilliseconds.length}`
     + (rateLimitedResponseCount ? ` · rate limited ${rateLimitedResponseCount}×` : "");

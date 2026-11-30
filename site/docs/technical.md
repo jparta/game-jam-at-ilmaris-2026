@@ -29,3 +29,5 @@ Checked on 2026-11-30 in headless Chrome: from cleared progress, completing Snak
 Playtesting panel (2026-11-30): Ctrl+K on the squares' page shows or hides a small panel with "reset progress" (the same as `?reset-progress`: clears everything in localStorage, since an experience whose objective is done would otherwise tell the site again when it loads) and "unlock all" (saves every square as unlocked, unlike `?unlock-all`, which doesn't save). Inside an opened experience, Ctrl+K reaches the experience's own panel instead, because the experience's frame has the keyboard focus.
 
 Unlock timing (2026-11-30): the newly unlocked square's color change takes 1.6 s (was 0.8 s; the human asked for twice as slow). The experiences' splash now comes on over 0.6 s with a smoothstep curve before the 1.5 s fade back (it used to start at full color at once); each experience has its own copy of this code.
+
+Unlock timing, later the same day: 2.4 s (1.5 times the 1.6 s, asked for by the human). Reset buttons in all experiences fade out over 1.5 s (half of before) and still fade in over 3 s.

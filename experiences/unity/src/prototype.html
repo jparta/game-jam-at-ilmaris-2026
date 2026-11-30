@@ -10,9 +10,9 @@
   #reset-button {
     position: fixed; top: 16px; right: 16px; width: 36px; height: 36px; padding: 0;
     border: 0; background: transparent; cursor: pointer;
-    opacity: 0; pointer-events: none; transition: opacity 3s ease-in;
+    opacity: 0; pointer-events: none; transition: opacity 1.5s ease-in; /* fading out (halved on 2026-11-30) */
   }
-  #reset-button.visible { opacity: 1; pointer-events: auto; }
+  #reset-button.visible { opacity: 1; pointer-events: auto; transition: opacity 3s ease-in; } /* fading in */
   /* Prototype-only controls, not part of the experience. */
   #prototype-controls {
     position: fixed; right: 8px; bottom: 8px; max-width: 360px; max-height: calc(100% - 80px); overflow: auto;
@@ -22,6 +22,8 @@
   .setting { display: grid; grid-template-columns: 1fr 110px 52px; gap: 6px; align-items: center; margin-top: 3px; }
   .setting input[type=range] { width: 110px; }
   .setting input[type=text] { width: 44px; font: inherit; padding: 1px 3px; }
+  .setting-category { margin-top: 4px; }
+  .setting-category summary { cursor: pointer; font-weight: bold; }
 </style>
 </head>
 <body>
@@ -107,37 +109,49 @@ const degreesToRadians = degrees => degrees * Math.PI / 180;
 
 // ---------- settings (prototype sliders) ----------
 // Each scenario has its own copy of the settings it uses, so they can be tuned separately.
+// Each definition names the category it is shown in (decided by the human, 2026-11-30: every panel
+// groups its settings in categories that open and close).
 const SETTING_DEFINITIONS = {
-  secondsBetweenMoves: { label: "seconds between moves", min: 0.01, max: 3, step: 0.01 },
-  secondsPerCycle: { label: "seconds per cycle (all ducks move once)", min: 0.02, max: 10, step: 0.01 },
-  wallWeight: { label: "wall weight (× nearness)", min: 0, max: 5, step: 0.05 },
-  leaderMaximumTurnDegrees: { label: "leader turns at most, degrees per move", min: 0, max: 180, step: 1 },
-  cornerDistance: { label: "corner: ducklings count less within (of diagonal)", min: 0, max: 0.5, step: 0.005 },
-  leaderMoveMinimum: { label: "leader move, shortest (of diagonal)", min: 0, max: 0.5, step: 0.005 },
-  leaderMoveMaximum: { label: "leader move, longest (of diagonal)", min: 0, max: 0.5, step: 0.005 },
-  leaderAngleOffsetDegrees: { label: "leader direction offset, ± degrees", min: 0, max: 180, step: 1 },
-  leaderHeadingChangeShareOfTurn: { label: "leader heading change, ± share of a full turn", min: 0, max: 0.5, step: 0.01 },
-  followerMovesPerFollower: { label: "follower moves per follower, per cycle", min: 1, max: 5, step: 1 },
-  followerCloseMinimum: { label: "follower closes, least (of distance)", min: 0, max: 1, step: 0.01 },
-  followerCloseMaximum: { label: "follower closes, most (of distance)", min: 0, max: 1, step: 0.01 },
-  followerAngleErrorDegrees: { label: "follower direction error, ± degrees", min: 0, max: 90, step: 1 },
-  followerArrivalDistance: { label: "follower stops within (of diagonal)", min: 0, max: 0.2, step: 0.005 },
-  followerRepulsionDistance: { label: "followers push each other within (of diagonal)", min: 0, max: 0.3, step: 0.005 },
-  followerRepulsionStrength: { label: "followers' push, share of the closeness", min: 0, max: 1, step: 0.01 },
-  separationStart: { label: "leader separation at start (of diagonal)", min: 0, max: 0.5, step: 0.005 },
-  separationGrowthPerLeaderMove: { label: "separation growth per leader move", min: 0, max: 0.1, step: 0.001 },
-  separationExitThreshold: { label: "leaders leave at separation", min: 0.01, max: 1.2, step: 0.01 },
-  leaderEdgeAvoidanceDistance: { label: "leaders turn away from edges within (of diagonal)", min: 0, max: 0.5, step: 0.005 },
-  leaderEdgeAvoidanceTurnDegrees: { label: "leaders' turn away from an edge, at most, degrees per move", min: 0, max: 180, step: 1 },
-  startRectangleLength: { label: "start rectangle, leaders to followers (of diagonal)", min: 0, max: 0.5, step: 0.005 },
-  startRectangleWidth: { label: "start rectangle, side to side (of diagonal)", min: 0, max: 0.5, step: 0.005 },
+  secondsBetweenMoves: { category: "Timing", label: "seconds between moves", min: 0.01, max: 3, step: 0.01 },
+  secondsPerCycle: { category: "Timing", label: "seconds per cycle (all ducks move once)", min: 0.02, max: 10, step: 0.01 },
+  secondsBetweenMovesShortest: { category: "Timing", label: "seconds between moves, shortest", min: 0.01, max: 3, step: 0.01 },
+  secondsBetweenMovesLongest: { category: "Timing", label: "seconds between moves, longest", min: 0.01, max: 3, step: 0.01 },
+  moveSecondsShortest: { category: "Timing", label: "seconds a move takes, shortest", min: 0.05, max: 3, step: 0.01 },
+  moveSecondsLongest: { category: "Timing", label: "seconds a move takes, longest", min: 0.05, max: 3, step: 0.01 },
+  timingRandomWalkStepShare: { category: "Timing", label: "timing random walk step (share of the range)", min: 0, max: 0.5, step: 0.01 },
+  leaderMoveMinimum: { category: "Leader", label: "leader move, shortest (of diagonal)", min: 0, max: 0.5, step: 0.005 },
+  leaderMoveMaximum: { category: "Leader", label: "leader move, longest (of diagonal)", min: 0, max: 0.5, step: 0.005 },
+  leaderAngleOffsetDegrees: { category: "Leader", label: "leader direction offset, ± degrees", min: 0, max: 180, step: 1 },
+  leaderHeadingChangeShareOfTurn: { category: "Leader", label: "leader heading change, ± share of a full turn", min: 0, max: 0.5, step: 0.01 },
+  leaderMaximumTurnDegrees: { category: "Leader", label: "leader turns at most, degrees per move", min: 0, max: 180, step: 1 },
+  wallWeight: { category: "Edges", label: "wall weight (× nearness)", min: 0, max: 5, step: 0.05 },
+  cornerDistance: { category: "Edges", label: "corner: ducklings count less within (of diagonal)", min: 0, max: 0.5, step: 0.005 },
+  leaderEdgeAvoidanceDistance: { category: "Edges", label: "leader turns away from edges within (of diagonal)", min: 0, max: 0.5, step: 0.005 },
+  leaderEdgeAvoidanceTurnDegrees: { category: "Edges", label: "leader's turn away from an edge, at most, degrees per move", min: 0, max: 180, step: 1 },
+  leaderCornerJumpMultiplier: { category: "Edges", label: "leader's move in a corner, × its length", min: 1, max: 6, step: 0.1 },
+  followerMovesPerFollower: { category: "Followers", label: "follower moves per follower, per cycle", min: 1, max: 5, step: 1 },
+  followerCloseMinimum: { category: "Followers", label: "follower closes, least (of distance)", min: 0, max: 1, step: 0.01 },
+  followerCloseMaximum: { category: "Followers", label: "follower closes, most (of distance)", min: 0, max: 1, step: 0.01 },
+  followerAngleErrorDegrees: { category: "Followers", label: "follower direction error, ± degrees", min: 0, max: 90, step: 1 },
+  followerArrivalDistance: { category: "Followers", label: "follower stops within (of diagonal)", min: 0, max: 0.2, step: 0.005 },
+  followerRepulsionDistance: { category: "Followers", label: "followers push each other within (of diagonal)", min: 0, max: 0.3, step: 0.005 },
+  followerRepulsionStrength: { category: "Followers", label: "followers' push, share of the closeness", min: 0, max: 1, step: 0.01 },
+  separationStart: { category: "Two leaders", label: "leader separation at start (of diagonal)", min: 0, max: 0.5, step: 0.005 },
+  separationGrowthPerLeaderMove: { category: "Two leaders", label: "separation growth per leaders' turn (of diagonal)", min: 0, max: 0.1, step: 0.001 },
+  separationExitThreshold: { category: "Two leaders", label: "leaders leave at separation (of diagonal)", min: 0.01, max: 1.2, step: 0.01 },
+  startRectangleLength: { category: "Two leaders", label: "start rectangle, leaders to followers (of diagonal)", min: 0, max: 0.5, step: 0.005 },
+  startRectangleWidth: { category: "Two leaders", label: "start rectangle, side to side (of diagonal)", min: 0, max: 0.5, step: 0.005 },
 };
+const SETTING_CATEGORY_ORDER = ["Timing", "Leader", "Edges", "Followers", "Two leaders"];
 // Defaults: the values the human tuned and pasted on 2026-11-28.
 const DEFAULT_SETTINGS_BY_SCENARIO = {
   leaderAndTwoFollowers: {
-    secondsBetweenMoves: 0.5, leaderMoveMinimum: 0.03, leaderMoveMaximum: 0.06, leaderAngleOffsetDegrees: 10,
+    // Timing as a random walk (decided by the human, 2026-11-30); edge values are the agent's untuned start.
+    secondsBetweenMovesShortest: 0.25, secondsBetweenMovesLongest: 0.75, moveSecondsShortest: 0.4, moveSecondsLongest: 1, timingRandomWalkStepShare: 0.1,
+    leaderMoveMinimum: 0.03, leaderMoveMaximum: 0.06, leaderAngleOffsetDegrees: 10,
     followerMovesPerFollower: 1, followerCloseMinimum: 0.1, followerCloseMaximum: 0.25, followerAngleErrorDegrees: 25, followerArrivalDistance: 0.03,
     followerRepulsionDistance: 0.04, followerRepulsionStrength: 0.5,
+    leaderEdgeAvoidanceDistance: 0.2, leaderEdgeAvoidanceTurnDegrees: 90, leaderCornerJumpMultiplier: 3,
   },
   // Pasted by the human on 2026-11-30. The edge avoidance values are the agent's untuned starting point.
   twoLeadersTwoFollowers: {
@@ -146,7 +160,7 @@ const DEFAULT_SETTINGS_BY_SCENARIO = {
     followerRepulsionDistance: 0.04, followerRepulsionStrength: 0.5,
     separationStart: 0.01, separationGrowthPerLeaderMove: 0.01, separationExitThreshold: 0.06,
     startRectangleLength: 0.05, startRectangleWidth: 0.03,
-    leaderEdgeAvoidanceDistance: 0.2, leaderEdgeAvoidanceTurnDegrees: 20,
+    leaderEdgeAvoidanceDistance: 0.2, leaderEdgeAvoidanceTurnDegrees: 20, leaderCornerJumpMultiplier: 1,
   },
   ducks: {
     // A cycle is the leader's move plus one move per duck, so the time between moves is the cycle
@@ -154,6 +168,7 @@ const DEFAULT_SETTINGS_BY_SCENARIO = {
     // cycle matches the human's tuned 0.02 s per move with 6 dots.
     secondsPerCycle: 0.12, wallWeight: 1, leaderMaximumTurnDegrees: 20, cornerDistance: 0.15, leaderMoveMinimum: 0.02, leaderMoveMaximum: 0.04, leaderAngleOffsetDegrees: 5,
     followerCloseMinimum: 0.15, followerCloseMaximum: 0.3, followerAngleErrorDegrees: 30, followerArrivalDistance: 0.02,
+    leaderEdgeAvoidanceDistance: 0.15, leaderEdgeAvoidanceTurnDegrees: 30, leaderCornerJumpMultiplier: 2,
   },
 };
 
@@ -206,10 +221,11 @@ function moveWithinSpread(dot, baseAngle, spreadRadians, length) {
   return { ...clampInside(pointAt(dot, angle, Math.min(length, distanceBetween(dot, middle())))), angle };
 }
 
-// A leader with followers: moves away from the followers' center, offset by a random angle.
+// A leader with followers: moves away from the followers' center, turned away from nearby edges,
+// offset by a random angle; in a corner the move is a longer jump.
 function leaderMoveAwayFromFollowers(leader, followers, settings) {
-  const awayAngle = angleFromTo(centerOf(followers), leader);
-  return moveWithinSpread(leader, awayAngle, degreesToRadians(settings.leaderAngleOffsetDegrees), leaderMoveLength(settings));
+  const awayAngle = headingTurnedAwayFromEdges(leader, angleFromTo(centerOf(followers), leader), settings);
+  return moveWithinSpread(leader, awayAngle, degreesToRadians(settings.leaderAngleOffsetDegrees), leaderMoveLength(settings) * cornerJumpFactor(leader, settings));
 }
 
 // Ducks: the leader moves away from the midpoint between its followers' center and the nearest
@@ -243,8 +259,8 @@ function leaderMoveAwayFromFollowersAndWall(leader, followers, settings, state) 
   if (state.leaderHeading === undefined) state.leaderHeading = escapeAngle;
   const maximumTurn = degreesToRadians(settings.leaderMaximumTurnDegrees);
   const turn = Math.max(-maximumTurn, Math.min(maximumTurn, Math.atan2(Math.sin(escapeAngle - state.leaderHeading), Math.cos(escapeAngle - state.leaderHeading))));
-  const wantedAngle = state.leaderHeading + turn;
-  const length = leaderMoveLength(settings);
+  const wantedAngle = headingTurnedAwayFromEdges(leader, state.leaderHeading + turn, settings);
+  const length = leaderMoveLength(settings) * cornerJumpFactor(leader, settings);
   const spread = degreesToRadians(settings.leaderAngleOffsetDegrees);
   // Usually the wanted direction (with its small random offset) stays on screen. If not, the
   // leader takes the direction nearest the wanted one that does, so it slides along the wall.
@@ -324,7 +340,8 @@ function nextMoverInShuffledCycle(state, leaderCount, followerCount, settings) {
   return { ...state.cycle.shift(), startsNewCycle };
 }
 
-// Two leaders: within the avoidance distance of an edge, a leader's heading turns toward the inside,
+// Every leader (decided by the human, 2026-11-30: leaders are more afraid of the edges in every
+// scenario): within the avoidance distance of an edge, a leader's heading turns toward the inside,
 // by up to the set turn per move, scaled by nearness (none at the avoidance distance, all of it at the
 // edge). The inside direction is the sum of the pushes from every edge within the distance, so in a
 // corner it points out of the corner. Starting far from the edges keeps the leaders around the middle.
@@ -341,6 +358,16 @@ function headingTurnedAwayFromEdges(point, heading, settings) {
   const difference = Math.atan2(Math.sin(insideAngle - heading), Math.cos(insideAngle - heading));
   const maximumTurn = degreesToRadians(settings.leaderEdgeAvoidanceTurnDegrees) * strongest;
   return heading + Math.max(-maximumTurn, Math.min(maximumTurn, difference));
+}
+// In a corner (near a side edge and near a top or bottom edge at once), a leader's move is longer: a
+// jump out. Its length is multiplied by 1 + (corner multiplier − 1) × cornered, where cornered is the
+// smaller of the two nearnesses (0 at the avoidance distance, 1 at the edge).
+function cornerJumpFactor(point, settings) {
+  const avoidanceDistance = settings.leaderEdgeAvoidanceDistance * diagonal();
+  if (!(avoidanceDistance > 0) || !settings.leaderCornerJumpMultiplier) return 1;
+  const nearness = distance => Math.max(0, 1 - distance / avoidanceDistance);
+  const cornered = Math.min(nearness(Math.min(point.x, viewWidth - point.x)), nearness(Math.min(point.y, viewHeight - point.y)));
+  return 1 + (settings.leaderCornerJumpMultiplier - 1) * cornered;
 }
 
 // ---------- scenarios ----------
@@ -377,51 +404,39 @@ const SCENARIOS = {
       return [corner(1, -1), corner(1, 1), corner(-1, -1), corner(-1, 1)];
     },
     // Every cycle, each leader moves once, in random order, and then each follower its set number of
-    // times, in random order. The first leader to move in a cycle moves freely; the second moves onto the circle
-    // around the first whose radius is the separation. Each leader keeps a heading and changes it a
-    // little on every move. The separation grows with every leader move; when it reaches the exit
-    // threshold, the leaders head for the same edge and leave the screen, and the followers, no
-    // longer kept on screen, follow them out.
+    // times, in random order. The leaders move as a pair (decided by the human, 2026-11-30): at the
+    // start of the leaders' turn, one direction is chosen for both (the shared heading, turned away
+    // from nearby edges and changed a little at random). The point between them moves along it by one
+    // leader move, and the leaders' new places are on the line through that point at right angles to
+    // the direction, the separation apart; each leader takes the place nearer to it. The separation
+    // grows by its growth every leaders' turn; when it reaches the exit threshold, the leaders head for
+    // the same edge and leave the screen, and the followers, no longer kept on screen, follow them out.
     // Followers aim at an average of the leaders' positions, weighted by 1 / distance², so the
     // nearer leader counts much more and a follower drifts into following one of them.
-    createState: () => ({ cycle: null, leaderMoveCount: 0, headings: null, leaving: false, leaderMovedThisCycle: false }),
+    createState: () => ({ cycle: null, leaderTurnCount: 0, heading: null, leaving: false, plannedLeaderPlaces: null, separationShare: 0 }),
     nextMoves(dots, state, settings) {
       const leaders = dots.slice(0, 2), followers = dots.slice(2);
-      if (!state.headings) {
-        // Both leaders start with the same heading: away from the followers' center, as seen from
-        // the point between the leaders.
-        const sharedHeading = angleFromTo(centerOf(followers), centerOf(leaders));
-        state.headings = [sharedHeading, sharedHeading];
-      }
+      // The pair starts heading away from the followers' center, as seen from the point between the leaders.
+      if (state.heading === null) state.heading = angleFromTo(centerOf(followers), centerOf(leaders));
       const next = nextMoverInShuffledCycle(state, 2, followers.length, settings);
-      if (next.startsNewCycle) state.leaderMovedThisCycle = false;
+      if (next.startsNewCycle) state.plannedLeaderPlaces = null;
       if (next.role === "leader") {
-        const moverIndex = next.index;
-        const mover = leaders[moverIndex], other = leaders[1 - moverIndex];
-        const isFirstLeaderThisCycle = !state.leaderMovedThisCycle;
-        state.leaderMovedThisCycle = true;
+        const mover = leaders[next.index];
         const length = leaderMoveLength(settings);
-        state.leaderMoveCount++;
-        const separation = (settings.separationStart + settings.separationGrowthPerLeaderMove * state.leaderMoveCount) * diagonal();
-        if (state.leaving || separation >= settings.separationExitThreshold * diagonal()) {
-          state.leaving = true;
-          // Both leave through the same edge: the one nearest the point between them.
-          if (state.leavingAngle === undefined) state.leavingAngle = nearestEdgeAngle(centerOf(leaders));
-          return [{ dot: mover, ...pointAt(mover, state.leavingAngle, length) }];
+        if (!state.plannedLeaderPlaces) {
+          state.leaderTurnCount++;
+          state.separationShare = settings.separationStart + settings.separationGrowthPerLeaderMove * state.leaderTurnCount;
+          if (state.leaving || state.separationShare >= settings.separationExitThreshold) state.leaving = true;
+          if (state.leaving) {
+            // Both leave through the same edge: the one nearest the point between them.
+            if (state.leavingAngle === undefined) state.leavingAngle = nearestEdgeAngle(centerOf(leaders));
+            state.plannedLeaderPlaces = leaders.map(leader => pointAt(leader, state.leavingAngle, length));
+          } else {
+            state.plannedLeaderPlaces = plannedPairPlaces(leaders, state, settings, length, state.separationShare * diagonal());
+          }
         }
-        const spread = settings.leaderHeadingChangeShareOfTurn * 2 * Math.PI;
-        state.headings[moverIndex] = headingTurnedAwayFromEdges(mover, state.headings[moverIndex], settings);
-        let target;
-        if (isFirstLeaderThisCycle) {
-          target = moveWithinSpread(mover, state.headings[moverIndex], spread, length);
-          state.headings[moverIndex] = target.angle;
-        } else {
-          target = moveOntoSeparationCircle(mover, other, state.headings[moverIndex], spread, length, separation);
-          // The heading it aimed along is remembered, not the direction after the pull onto the
-          // circle: that pull is sideways, and remembering it made the two headings drift apart.
-          if (target.angle !== undefined) state.headings[moverIndex] = target.angle;
-        }
-        return [{ dot: mover, x: target.x, y: target.y }];
+        const place = state.plannedLeaderPlaces[next.index];
+        return [{ dot: mover, x: place.x, y: place.y }];
       }
       const follower = followers[next.index];
       const weights = leaders.map(leader => 1 / Math.max(1, distanceBetween(follower, leader)) ** 2);
@@ -448,18 +463,28 @@ const SCENARIOS = {
   },
 };
 
-// The second leader's move: it would move along its (slightly changed) heading; the point it lands
-// on is pulled onto the circle around the other leader whose radius is the separation.
-// It tries headings within the spread until the landing point is on screen; if none is, it takes
-// the point on the circle nearest the middle of the screen.
-function moveOntoSeparationCircle(mover, other, heading, spread, length, separation) {
-  const ontoCircle = point => pointAt(other, angleFromTo(other, point), separation);
-  for (let attempt = 0; attempt < 40; attempt++) {
+// The two leaders' next places (see the scenario). Tries directions within the heading change until
+// both places are on screen; if none fits, the pair heads for the middle of the screen. Returns the
+// places in the leaders' order, each leader getting the place nearer to it.
+function plannedPairPlaces(leaders, state, settings, length, separation) {
+  const between = centerOf(leaders);
+  const heading = headingTurnedAwayFromEdges(between, state.heading, settings);
+  const spread = settings.leaderHeadingChangeShareOfTurn * 2 * Math.PI;
+  const placesAlong = angle => {
+    const newBetween = pointAt(between, angle, length);
+    return [pointAt(newBetween, angle + Math.PI / 2, separation / 2), pointAt(newBetween, angle - Math.PI / 2, separation / 2)];
+  };
+  let chosenAngle = null, places = null;
+  for (let attempt = 0; attempt < 40 && !places; attempt++) {
     const angle = heading + randomBetween(-1, 1) * spread;
-    const target = ontoCircle(pointAt(mover, angle, length));
-    if (isInside(target)) return { ...target, angle };
+    const candidate = placesAlong(angle);
+    if (candidate.every(isInside)) { chosenAngle = angle; places = candidate; }
   }
-  return clampInside(ontoCircle(middle()));
+  if (!places) { chosenAngle = angleFromTo(between, middle()); places = placesAlong(chosenAngle).map(clampInside); }
+  state.heading = chosenAngle;
+  const keepOrder = distanceBetween(leaders[0], places[0]) + distanceBetween(leaders[1], places[1]);
+  const swapped = distanceBetween(leaders[0], places[1]) + distanceBetween(leaders[1], places[0]);
+  return keepOrder <= swapped ? places : [places[1], places[0]];
 }
 function nearestEdgeAngle(point) {
   const distances = [point.x, viewWidth - point.x, point.y, viewHeight - point.y];
@@ -498,11 +523,32 @@ let started = false;
 let secondsUntilNextMove = 1;
 let secondsSinceStart = 0;
 let easingIndex = EASING_NAMES.indexOf("easeInOutCubic");
-let moveDurationSeconds = 0.8;
+// How long a move takes, for scenarios without a random walk (fixed since 2026-11-30; it was on the scroll).
+const MOVE_SECONDS = 0.8;
+// Scenarios with "shortest" and "longest" timing settings walk both values at random (decided by the
+// human, 2026-11-30): before every move, each steps up or down (even odds) by the step share of its
+// range, clipped to the range. They start at a random value in the range.
+let walkingSecondsBetweenMoves = null, walkingMoveSeconds = null;
+const hasTimingWalk = settings => settings.secondsBetweenMovesShortest !== undefined;
+function startTimingWalk() {
+  const settings = currentSettings();
+  if (!hasTimingWalk(settings)) { walkingSecondsBetweenMoves = walkingMoveSeconds = null; return; }
+  walkingSecondsBetweenMoves = randomBetween(settings.secondsBetweenMovesShortest, settings.secondsBetweenMovesLongest);
+  walkingMoveSeconds = randomBetween(settings.moveSecondsShortest, settings.moveSecondsLongest);
+}
+function stepTimingWalk() {
+  const settings = currentSettings();
+  if (!hasTimingWalk(settings)) return;
+  const step = (value, low, high) => Math.min(high, Math.max(low, value + (Math.random() < 0.5 ? -1 : 1) * settings.timingRandomWalkStepShare * (high - low)));
+  walkingSecondsBetweenMoves = step(walkingSecondsBetweenMoves ?? settings.secondsBetweenMovesShortest, settings.secondsBetweenMovesShortest, settings.secondsBetweenMovesLongest);
+  walkingMoveSeconds = step(walkingMoveSeconds ?? settings.moveSecondsShortest, settings.moveSecondsShortest, settings.moveSecondsLongest);
+}
+const moveSecondsNow = () => (walkingMoveSeconds !== null ? walkingMoveSeconds : Math.min(MOVE_SECONDS, secondsBetweenMovesNow()));
 const currentScenario = () => SCENARIOS[scenarioSelect.value];
 const currentSettings = () => settingsByScenario[scenarioSelect.value];
 const secondsBetweenMovesNow = () => {
   const settings = currentSettings();
+  if (walkingSecondsBetweenMoves !== null) return walkingSecondsBetweenMoves;
   return settings.secondsPerCycle !== undefined ? settings.secondsPerCycle / Math.max(1, dots.length) : settings.secondsBetweenMoves;
 };
 
@@ -513,7 +559,8 @@ function pickRandomScenario() {
 function startOver() {
   dots = []; activeMoves = []; started = false; secondsSinceStart = 0;
   scenarioState = currentScenario().createState();
-  // A scenario that places its own dots starts at once; left clicks then only switch the easing.
+  startTimingWalk();
+  // A scenario that places its own dots starts at once.
   if (currentScenario().createStartingDots) {
     dots = currentScenario().createStartingDots(currentSettings());
     started = true; secondsUntilNextMove = secondsBetweenMovesNow();
@@ -526,9 +573,20 @@ function startOver() {
 // ---------- settings sliders (prototype only) ----------
 const settingsSliders = document.getElementById("settings-sliders");
 const copyStatus = document.getElementById("copy-status");
+// Categories that are open stay open when the panel is rebuilt (on a scenario change or paste).
+const openSettingCategoryNames = new Set(["Timing"]);
 function buildSettingsSliders() {
   settingsSliders.replaceChildren();
   const settings = currentSettings();
+  const groups = new Map();
+  for (const name of SETTING_CATEGORY_ORDER) {
+    if (!Object.keys(settings).some(key => SETTING_DEFINITIONS[key].category === name)) continue;
+    const group = document.createElement("details");
+    group.className = "setting-category"; group.open = openSettingCategoryNames.has(name);
+    group.addEventListener("toggle", () => { if (group.open) openSettingCategoryNames.add(name); else openSettingCategoryNames.delete(name); });
+    const summary = document.createElement("summary"); summary.textContent = name; group.append(summary);
+    settingsSliders.append(group); groups.set(name, group);
+  }
   for (const key of Object.keys(settings)) {
     const definition = SETTING_DEFINITIONS[key];
     const row = document.createElement("div");
@@ -545,7 +603,7 @@ function buildSettingsSliders() {
     });
     valueBox.addEventListener("keydown", event => { if (event.key === "Enter") valueBox.blur(); });
     row.append(definition.label, slider, valueBox);
-    settingsSliders.append(row);
+    groups.get(definition.category).append(row);
   }
 }
 async function copyText(text) {
@@ -593,22 +651,23 @@ resizeCanvas();
 // After the canvas has its size: a scenario may place its own starting dots.
 startOver();
 
-// Left click adds a dot while the scenario takes more; otherwise it changes the easing curve.
+// Left click adds a dot while the scenario takes more.
 canvas.addEventListener("pointerdown", event => {
   if (event.button !== 0) return;
   const scenario = currentScenario();
   if (!started || scenario.moreDotsAllowed) {
     dots.push({ x: event.offsetX, y: event.offsetY });
     if (!started && dots.length === scenario.dotsToStart) { started = true; secondsUntilNextMove = secondsBetweenMovesNow(); recordScenarioStarted(scenarioSelect.value); }
-  } else {
-    easingIndex = (easingIndex + 1) % EASING_NAMES.length;
   }
 });
-// Vertical scroll changes how long each move takes.
-canvas.addEventListener("wheel", event => {
+// The left and right arrows step through the easing curves (decided by the human, 2026-11-30: the
+// choice is categorical, so it's on keys that step, not on the scroll; it was on the left click).
+window.addEventListener("keydown", event => {
+  if (event.target.matches && event.target.matches("input, select")) return; // typing into the panel
+  if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
   event.preventDefault();
-  moveDurationSeconds = Math.min(1, Math.max(0.1, moveDurationSeconds - Math.sign(event.deltaY) * 0.05));
-}, { passive: false });
+  easingIndex = (easingIndex + (event.key === "ArrowRight" ? 1 : EASING_NAMES.length - 1)) % EASING_NAMES.length;
+});
 
 // ---------- loop ----------
 let previousFrameTime = performance.now();
@@ -617,9 +676,8 @@ function update(now) {
   previousFrameTime = now;
 
   const easing = EASING_FUNCTIONS[EASING_NAMES[easingIndex]];
-  const moveDurationMilliseconds = 1000 * Math.min(moveDurationSeconds, secondsBetweenMovesNow());
   activeMoves = activeMoves.filter(move => {
-    const progress = Math.min(1, (now - move.startTime) / moveDurationMilliseconds);
+    const progress = Math.min(1, (now - move.startTime) / move.durationMilliseconds);
     const eased = easing(progress);
     move.dot.x = move.fromX + (move.toX - move.fromX) * eased;
     move.dot.y = move.fromY + (move.toY - move.fromY) * eased;
@@ -631,21 +689,26 @@ function update(now) {
     if (secondsSinceStart >= SECONDS_BEFORE_RESET_BUTTON_APPEARS) resetButton.classList.add("visible");
     secondsUntilNextMove -= elapsedSeconds;
     if (secondsUntilNextMove <= 0) {
+      stepTimingWalk();
       secondsUntilNextMove = Math.max(0, secondsUntilNextMove + secondsBetweenMovesNow());
-      // Moves still running snap to their end before the next ones start.
-      for (const move of activeMoves) { move.dot.x = move.toX; move.dot.y = move.toY; }
+      // A move can take longer than the time between moves, so several dots can be moving at once.
+      // A dot that gets a new move while still moving starts it from where it is.
       // A follower that's already close enough doesn't move: its turn is skipped at once and the
       // next turn is taken in the same moment, so there's no pause. (At most 100 turns, so a
       // scenario where nobody can move doesn't loop forever.)
       let nextMoves = [];
       for (let turn = 0; turn < 100 && !nextMoves.length; turn++) nextMoves = currentScenario().nextMoves(dots, scenarioState, currentSettings());
-      activeMoves = nextMoves.map(move => ({
-        dot: move.dot, fromX: move.dot.x, fromY: move.dot.y, toX: move.x, toY: move.y, startTime: now,
-      }));
+      const movingDots = new Set(nextMoves.map(move => move.dot));
+      activeMoves = activeMoves.filter(move => !movingDots.has(move.dot)).concat(nextMoves.map(move => ({
+        dot: move.dot, fromX: move.dot.x, fromY: move.dot.y, toX: move.x, toY: move.y, startTime: now, durationMilliseconds: 1000 * moveSecondsNow(),
+      })));
     }
   }
   const scenario = currentScenario();
-  readout.textContent = `easing ${EASING_NAMES[easingIndex]} (left click once full) · move ${moveDurationSeconds.toFixed(2)} s (scroll) · dots ${dots.length}/${scenario.dotsToStart}${scenario.moreDotsAllowed ? "+" : ""}${scenarioState.leaving ? " · leaders leaving" : ""}`;
+  const separationText = scenarioState.separationShare
+    ? ` · leader separation ${scenarioState.separationShare.toFixed(3)} of ${currentSettings().separationExitThreshold} (${Math.min(100, 100 * scenarioState.separationShare / currentSettings().separationExitThreshold).toFixed(0)}%)`
+    : "";
+  readout.textContent = `easing ${EASING_NAMES[easingIndex]} (left and right arrows) · move ${moveSecondsNow().toFixed(2)} s · between moves ${secondsBetweenMovesNow().toFixed(2)} s · dots ${dots.length}/${scenario.dotsToStart}${scenario.moreDotsAllowed ? "+" : ""}${separationText}${scenarioState.leaving ? " · leaders leaving" : ""}`;
 }
 
 function draw() {

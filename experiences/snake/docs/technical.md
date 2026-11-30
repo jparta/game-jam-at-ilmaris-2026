@@ -68,3 +68,5 @@ Records the exper's games, to calibrate a bot player against. "copy game recordi
 - `events`: [seconds, kind]; kinds: player-ate, player-cut-by-computer, player-cut-self, player-cut-computer, player-died, no-computer-snakes (a living player and no living computer snake, recorded each time that starts).
 
 Checked in the browser on 2026-11-30: keys, cuts, samples and the silver-then-gold steps record and fire as described.
+
+Recording counter (2026-11-30): the panel shows "games recorded: N (this one included)" next to the copy button.
