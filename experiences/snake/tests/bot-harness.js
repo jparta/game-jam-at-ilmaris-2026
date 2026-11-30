@@ -350,8 +350,15 @@
   // One game: returns survival, whether the field got back to zero computer snakes with the player
   // alive (and when), and counts. Ends at the player's death or at the time limit.
   window.playBotGame = (skill, settingsOverride, options = {}) => {
-    const { timeStepSeconds = 1 / 20, secondsLimit = 300, view = [1174, 787], huntChance, botOverrides = {}, randomSwitches = false, switches: fixedSwitches = null, switchNames = null } = options;
+    const { timeStepSeconds = 1 / 20, secondsLimit = 300, view = [1174, 787], huntChance, botOverrides = {}, randomSwitches = false, switches: fixedSwitches = null, switchNames = null, settingSwitches = null } = options;
     settings = { ...settingDefaults(), ...settingsOverride };
+    // Round 6 (2026-12-01 night): game settings as switches. options.settingSwitches = { settingName: [offValue, onValue] };
+    // each is on in a random half of the games and reported with the bot's switches.
+    const settingSwitchStates = {};
+    if (settingSwitches) for (const [name, [off, on]] of Object.entries(settingSwitches)) {
+      settingSwitchStates[name] = Math.random() < 0.5 ? 1 : 0;
+      settings[name] = settingSwitchStates[name] ? on : off;
+    }
     viewWidth = view[0]; viewHeight = view[1];
     gameRecordings.length = 0;
     for (const input of Object.values(playerTurnInput)) { input.held = false; input.tapTimesSeconds = []; input.releasedAtSeconds = -Infinity; }
@@ -371,6 +378,7 @@
       bot.reactionSeconds *= bot.reactionScale; bot.tapIntervalSeconds *= bot.tapScale; bot.lookAheadPixels *= bot.lookScale;
       bot.aimErrorRadians += bot.aimErrorAddDegrees * Math.PI / 180; bot.huntChance *= bot.huntScale;
     }
+    if (settingSwitches) switches = { ...(switches || {}), ...settingSwitchStates };
     computerFoodEaten = 0; computerSelfCuts = 0; loneComputerSelfCuts = 0; firstSelfCutLength = null;
     let computerSnakeSeconds = 0, loneComputerSeconds = 0, maximumPlayerLength = 0, lengthWithComputersSum = 0, secondsWithComputers = 0;
     let firstComputerSeconds = null, zeroAgainSeconds = null, playerSelfCuts = 0, playerCutByComputer = 0, computerCutByPlayer = 0, maximumComputers = 0, foodEaten = 0;
