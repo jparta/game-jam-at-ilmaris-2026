@@ -64,3 +64,5 @@ Two kinds, to compare (decided by the human: A and B from the Q&A), chosen in th
 - The playtesting panel closes when an experience opens (it stayed over the experience, a bug reported by the human).
 - Ring: a thumbnail is inset by "ring ... pixels" (default 4), so the bubble's own color frames it. The human asked for thicker bubble borders, in general and with a thumbnail; the bubbles have no border of their own, so the agent read this as the edge around a thumbnail. What border shows without a thumbnail is a question to the human.
 - Iridescence (the human's pick from the shimmer options): a ::after layer on each bubble with a slowly turning conic gradient of faint colors, blended with "overlay", over the thumbnail too. Sliders: strength (opacity, default 1) and seconds per turn (default 12). The ring and the shimmer are CSS variables set from the settings.
+
+Thumbnails removed (2026-11-30, decided by the human): the "Thumbnails" sections above describe what was removed. The bubbles have no thumbnail layer, no ring, and the panel has no thumbnail setting; the shimmer stays.
