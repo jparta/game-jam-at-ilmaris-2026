@@ -22,9 +22,19 @@
     white-space: nowrap; opacity: 0; transition: opacity 0.2s; pointer-events: none;
   }
   .experience-bubble.named:hover .experience-name { opacity: 1; }
+  /* Iridescence (chosen by the human from playtest/shimmer-options.html, 2026-11-30): a faint rainbow
+     film over the whole bubble, thumbnail included, turning slowly. */
+  @property --shimmer-angle { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+  @keyframes shimmer-turn { to { --shimmer-angle: 360deg; } }
+  .experience-bubble::after {
+    content: ""; position: absolute; inset: 0; border-radius: 50%; pointer-events: none; z-index: 1;
+    background: conic-gradient(from var(--shimmer-angle), rgba(255,120,120,0.18), rgba(255,220,120,0.18), rgba(120,255,170,0.18), rgba(120,180,255,0.18), rgba(220,120,255,0.18), rgba(255,120,120,0.18));
+    mix-blend-mode: overlay; opacity: var(--shimmer-strength, 1); animation: shimmer-turn var(--shimmer-turn-seconds, 12s) linear infinite;
+  }
   /* Thumbnails, cropped to the oval; they fade in when the bubble unlocks. */
+  /* Inset by the ring width, so the bubble's own color frames the thumbnail as a ring. */
   .bubble-thumbnail {
-    position: absolute; inset: 0; border-radius: 50%; overflow: hidden; pointer-events: none;
+    position: absolute; inset: var(--bubble-ring-width, 0px); border-radius: 50%; overflow: hidden; pointer-events: none;
     opacity: 0; transition: opacity 2.4s ease-in-out; background-size: cover; background-position: center;
   }
   .experience-bubble:not(.locked) .bubble-thumbnail.shown { opacity: 1; }
@@ -71,22 +81,24 @@ const BUBBLE_HOMES = [{ x: 0.2, y: 0.42 }, { x: 0.4, y: 0.56 }, { x: 0.6, y: 0.4
 
 // ---------- settings (playtesting panel) ----------
 // Lengths are in vmin (1% of the screen's shorter side), so the motion scales with the screen.
-// Settings live only in this page: a reload starts from the defaults. Starting values are the agent's,
-// untuned (2026-11-30).
+// Settings live only in this page: a reload starts from the defaults, pasted by the human on 2026-11-30.
 const SETTING_DEFINITIONS = {
-  bubbleWidthVmin: { category: "Shape", label: "bubble width (vmin)", min: 4, max: 40, step: 0.5, value: 16 },
-  bubbleHeightShare: { category: "Shape", label: "bubble height, share of its width", min: 0.5, max: 1, step: 0.01, value: 0.92 },
-  floatRadiusVmin: { category: "Floating", label: "floats within, of its home (vmin)", min: 0, max: 15, step: 0.1, value: 2 },
-  floatTargetSeconds: { category: "Floating", label: "picks a new floating target every, seconds (± half)", min: 0.2, max: 10, step: 0.1, value: 2.5 },
-  floatSpring: { category: "Floating", label: "pull toward the target, per second squared", min: 0.1, max: 30, step: 0.1, value: 3 },
-  damping: { category: "Floating", label: "damping, per second", min: 0, max: 20, step: 0.1, value: 2.5 },
+  bubbleWidthVmin: { category: "Shape", label: "bubble width (vmin)", min: 4, max: 40, step: 0.5, value: 13 },
+  bubbleHeightShare: { category: "Shape", label: "bubble height, share of its width", min: 0.5, max: 1, step: 0.01, value: 0.75 },
+  floatRadiusVmin: { category: "Floating", label: "floats within, of its home (vmin)", min: 0, max: 15, step: 0.1, value: 3 },
+  floatTargetSeconds: { category: "Floating", label: "picks a new floating target every, seconds (± half)", min: 0.2, max: 10, step: 0.1, value: 2 },
+  floatSpring: { category: "Floating", label: "pull toward the target, per second squared", min: 0.1, max: 30, step: 0.1, value: 1.4 },
+  damping: { category: "Floating", label: "damping, per second", min: 0, max: 20, step: 0.1, value: 2 },
   avoidRadiusVmin: { category: "Avoiding the pointer", label: "avoids the pointer within (vmin)", min: 0, max: 60, step: 0.5, value: 20 },
-  avoidAcceleration: { category: "Avoiding the pointer", label: "push away, at the pointer (vmin per second squared)", min: 0, max: 3000, step: 10, value: 600 },
+  avoidAcceleration: { category: "Avoiding the pointer", label: "push away, at the pointer (vmin per second squared)", min: 0, max: 3000, step: 10, value: 340 },
   homePull: { category: "Avoiding the pointer", label: "pull home, beyond the floating radius (vmin per second squared at 1 vmin)", min: 0, max: 200, step: 0.5, value: 6 },
   homePullExponent: { category: "Avoiding the pointer", label: "pull home grows with distance to the power", min: 1, max: 4, step: 0.05, value: 2 },
-  thumbnails: { category: "Thumbnails", label: "thumbnails", type: "choice", options: ["still", "live", "none"], value: "still" },
+  thumbnails: { category: "Thumbnails", label: "thumbnails", type: "choice", options: ["still", "live", "none"], value: "none" },
+  ringWidthPixels: { category: "Thumbnails", label: "ring of the bubble's color around a thumbnail, pixels", min: 0, max: 20, step: 0.5, value: 4 },
+  shimmerStrength: { category: "Shimmer", label: "iridescence strength (opacity)", min: 0, max: 1, step: 0.05, value: 1 },
+  shimmerTurnSeconds: { category: "Shimmer", label: "iridescence turns once every, seconds", min: 1, max: 60, step: 0.5, value: 12 },
 };
-const SETTING_CATEGORY_ORDER = ["Shape", "Floating", "Avoiding the pointer", "Thumbnails"];
+const SETTING_CATEGORY_ORDER = ["Shape", "Floating", "Avoiding the pointer", "Thumbnails", "Shimmer"];
 const settingDefaults = () => Object.fromEntries(Object.entries(SETTING_DEFINITIONS).map(([key, definition]) => [key, definition.value]));
 let settings = settingDefaults();
 
@@ -137,6 +149,10 @@ const bubbles = EXPERIENCES.map((experience, index) => {
   return { element, thumbnail, offsetX: 0, offsetY: 0, velocityX: 0, velocityY: 0, targetX: 0, targetY: 0, secondsUntilNewTarget: 0 };
 });
 function applyBubbleSize() {
+  // The ring and the shimmer are CSS variables, set here with the size whenever a setting changes.
+  document.body.style.setProperty("--bubble-ring-width", `${settings.ringWidthPixels}px`);
+  document.body.style.setProperty("--shimmer-strength", settings.shimmerStrength);
+  document.body.style.setProperty("--shimmer-turn-seconds", `${settings.shimmerTurnSeconds}s`);
   for (const { element } of bubbles) {
     element.style.width = `${settings.bubbleWidthVmin}vmin`;
     element.style.height = `${settings.bubbleWidthVmin * settings.bubbleHeightShare}vmin`;
@@ -253,6 +269,9 @@ function placeHolderOver(rectangle, cornerRadius) {
 }
 function openExperience(experience, bubbleElement) {
   openedFromBubble = bubbleElement;
+  // The playtesting panel is the bubbles' page's own; it doesn't stay over an opened experience (bug
+  // reported by the human, 2026-11-30).
+  playtestPanel.classList.remove("visible");
   bubbleMotionPaused = true;
   openedExperienceIndex = EXPERIENCES.indexOf(experience);
   const frame = document.createElement("iframe");

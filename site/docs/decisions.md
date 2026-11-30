@@ -40,3 +40,6 @@
 - **2026-11-30 — No cap on floating.** Decided by the human: a bubble's distance from home isn't bounded; the pull home grows with the distance.
 - **2026-11-30 — Thumbnails, two kinds to compare.** Decided by the human: still pictures from a script and live thumbnails, both built to compare.
 - **2026-11-30 — Shimmer options.** Asked for by the human: options for a shimmer on the ovals. The agent made playtest/shimmer-options.html with seven (sheen sweep, wandering glint, iridescence, sparkles, breathing, rim light, ripple); none is on the site yet.
+- **2026-11-30 — Iridescent shimmer.** Chosen by the human from the shimmer options.
+- **2026-11-30 — R resets.** Decided by the human: the R key does what the reset button does. The agent made it work also before the button has faded in. Not in Map of Meaning, where letters type the word.
+- **2026-11-30 — Thicker borders.** Asked for by the human; the agent added a ring of the bubble's color around thumbnails (see technical.md) and asked what border shows without a thumbnail.

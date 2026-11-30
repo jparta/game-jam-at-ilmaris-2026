@@ -64,3 +64,4 @@
 - **2026-11-30 — Recording counter.** Asked for by the human: show how many games have been recorded.
 - **2026-11-30 — Reset button fades out faster.** Decided by the human: the reset button's fade-out is half as long (1.5 s), in every experience. The agent kept the 3 s fade-in.
 - **2026-11-30 — Angles in degrees.** Decided by the human: angle settings use one unit; the agent chose degrees everywhere, turn rates in degrees per second.
+- **2026-11-30 — Spawning and a speed cap.** Asked for by the human: a way to spawn a computer snake, and a way to adjust the computer snakes' top speed (there was none: speed only grows). The agent added a panel button and a cap setting.

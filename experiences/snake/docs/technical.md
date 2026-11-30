@@ -74,3 +74,11 @@ Recording counter (2026-11-30): the panel shows "games recorded: N (this one inc
 Angles in degrees (2026-11-30): the turn rates are in degrees per second (player 57.3, computer 143.2, the same as the old 1 and 2.5 radians per second), the slowing angle in degrees (14.3, was 0.25 radians), and random steering starts after turning one way by 360 degrees (was 1 round). The keys changed: playerTurnRateDegreesPerSecond, computerTurnRateDegreesPerSecond, computerSlowsWithinDegreesOfCourse, computerRandomSteeringAfterDegrees. Pasted settings with the old keys are converted. Earlier entries in these docs use the old names. Checked: 60 s of play with 5 computer snakes ran without errors, and mutation works on the new keys.
 
 Progress reset number from the site (2026-11-30): see site/docs/technical.md. Snake's stored objective progress keeps the last number as resetCount.
+
+## Changes on 2026-11-30 (evening)
+
+- Defaults: the human's pasted settings (among them food radius 6, food every 0.5 s, 2 extra food per snake, 20 body points per food, shrinking 3 per second, starving below 15, computer turn rate 50 degrees per second, cutting pause 0.05 s, computer offset 15 degrees fading within 100 px, tapping up to 6x, full tapping at 45 degrees, slowing within 10 degrees, mutation 5-10%).
+- R key: restarts the game, like the reset button, also before the button has faded in.
+- Computer speed cap: "computer snakes go at most, pixels per second" (Speed category, default 1000, so no cap in practice). A snake's speed is its own start speed plus the shared gain per minute; the cap applies to computer snakes only.
+- "spawn computer snake" in the panel: a computer snake of the starting length (80 body points) at a random place in the middle 60% of the screen, with a random heading and the panel's settings; recorded as the event computer-spawned-by-hand.
+- "save as file" next to "copy game recordings": the same JSON as a download.

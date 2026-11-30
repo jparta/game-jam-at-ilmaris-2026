@@ -170,16 +170,14 @@ const DEFAULT_SETTINGS_BY_SCENARIO = {
     leaderEdgeAvoidanceDistance: 0.2, leaderEdgeAvoidanceTurnDegrees: 90, leaderCornerJumpMultiplier: 3,
   },
   // Pasted by the human on 2026-11-30. The edge avoidance values are the agent's untuned starting point.
-  // Pasted by the human on 2026-11-30. The pasted separation values (start 0.015, growth 0.001 per turn,
-  // leave at 0.2) became attraction and avoidance with the same resting separations at the start and at
-  // leaving, and about as many turns (185) in between; the own direction offset is the agent's start.
+  // Pasted by the human on 2026-11-30 (the latest paste).
   twoLeadersTwoFollowers: {
     secondsBetweenMoves: 0.075, leaderMoveMinimum: 0.01, leaderMoveMaximum: 0.015, leaderHeadingChangeDegrees: 18,
-    followerMovesPerFollower: 1, followerCloseMinimum: 0.2, followerCloseMaximum: 0.25, followerAngleErrorDegrees: 10, followerArrivalDistance: 0.05,
-    followerRepulsionDistance: 0.1, followerRepulsionStrength: 0.25,
-    leaderAttraction: 0.2, leaderAvoidanceStart: 0.045, leaderAvoidanceGrowthPerTurn: 0.043, leaderAvoidanceExitThreshold: 8, leaderOwnHeadingJitterDegrees: 10,
-    startRectangleLength: 0.06, startRectangleWidth: 0.03,
-    leaderEdgeAvoidanceDistance: 0.2, leaderEdgeAvoidanceTurnDegrees: 20, leaderCornerJumpMultiplier: 1,
+    followerMovesPerFollower: 1, followerCloseMinimum: 0.3, followerCloseMaximum: 0.4, followerAngleErrorDegrees: 5,
+    followerArrivalDistance: 0.05, followerRepulsionDistance: 0.1, followerRepulsionStrength: 0.25, leaderAttraction: 0.2,
+    leaderAvoidanceStart: 0.045, leaderAvoidanceGrowthPerTurn: 0.06, leaderAvoidanceExitThreshold: 12, leaderOwnHeadingJitterDegrees: 10,
+    startRectangleLength: 0.06, startRectangleWidth: 0.03, leaderEdgeAvoidanceDistance: 0.2, leaderEdgeAvoidanceTurnDegrees: 20,
+    leaderCornerJumpMultiplier: 1,
   },
   ducks: {
     // A cycle is the leader's move plus one move per duck, so the time between moves is the cycle
@@ -647,6 +645,15 @@ document.getElementById("default-settings-button").addEventListener("click", () 
 scenarioSelect.value = pickRandom(Object.keys(SCENARIOS));
 scenarioSelect.addEventListener("change", () => { startOver(); scenarioSelect.blur(); });
 resetButton.addEventListener("click", () => { pickRandomScenario(); startOver(); });
+
+// The R key does what the reset button does (decided by the human, 2026-11-30), also before the button
+// has faded in; not while typing into the panel.
+window.addEventListener("keydown", event => {
+  if (event.key.toLowerCase() !== "r" || event.ctrlKey || event.metaKey || event.altKey || event.repeat) return;
+  if (event.target.matches && event.target.matches("input, select, textarea")) return;
+  event.preventDefault();
+  pickRandomScenario(); startOver();
+});
 // Restarts the same scenario (the reset button picks another one).
 document.getElementById("restart-scenario-button").addEventListener("click", event => { event.currentTarget.blur(); startOver(); });
 

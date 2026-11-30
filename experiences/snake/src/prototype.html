@@ -40,7 +40,7 @@
     <div id="settings-sliders"></div>
     <div class="row" style="margin-top:6px"><button id="copy-settings-button" type="button">copy settings</button><button id="paste-settings-button" type="button">paste settings</button><button id="default-settings-button" type="button">defaults</button><span id="copy-status"></span></div>
   </details>
-  <div class="row"><button id="copy-recordings-button" type="button">copy game recordings</button><span id="recordings-count"></span><span id="recordings-status"></span></div>
+  <div class="row"><button id="spawn-computer-button" type="button">spawn computer snake</button><button id="copy-recordings-button" type="button">copy game recordings</button><button id="save-recordings-button" type="button">save as file</button><span id="recordings-count"></span><span id="recordings-status"></span></div>
 </div>
 <script>
 // ---------- connection to the site (decided by the human, 2026-11-30: messages, not the site reaching in) ----------
@@ -153,36 +153,37 @@ const SETTING_DEFINITIONS = {
   turningContinuesAfterReleaseSeconds: { label: "turning continues after release, s", min: 0, max: 0.5, step: 0.01, value: 0.05 },
   easeSinglePressTurning: { label: "ease the start and end of each key press too", type: "boolean", value: false },
   turnRateSmoothingPerSecond: { label: "turn rate smoothing, per second", min: 1, max: 30, step: 1, value: 22 },
-  foodRadiusPixels: { label: "food size (radius), pixels", min: 1, max: 30, step: 0.5, value: 8 },
-  secondsBetweenFoodSpawns: { label: "seconds between food spawns, at least", min: 0, max: 10, step: 0.1, value: 1 },
+  foodRadiusPixels: { label: "food size (radius), pixels", min: 1, max: 30, step: 0.5, value: 6 },
+  secondsBetweenFoodSpawns: { label: "seconds between food spawns, at least", min: 0, max: 10, step: 0.1, value: 0.5 },
   foodOnScreen: { label: "food on screen with one snake", min: 1, max: 60, step: 1, value: 6 },
-  extraFoodPerAdditionalSnake: { label: "extra food per additional snake", min: 0, max: 20, step: 0.5, value: 3 },
+  extraFoodPerAdditionalSnake: { label: "extra food per additional snake", min: 0, max: 20, step: 0.5, value: 2 },
+  computerMaximumSpeedPixelsPerSecond: { label: "computer snakes go at most, pixels per second", min: 30, max: 1000, step: 5, value: 1000 },
   speedGainPerMinute: { label: "speed gain per minute of a session, pixels per second", min: 0, max: 400, step: 1, value: 100 },
-  bodyPointsGainedPerFood: { label: "length gained per food (body points)", min: 1, max: 100, step: 1, value: 50 },
-  shrinkBodyPointsPerSecond: { label: "shrinking, body points per second", min: 0, max: 20, step: 0.5, value: 4 },
-  minimumLivingBodyPointCount: { label: "starves below (body points)", min: 2, max: 60, step: 1, value: 30 },
-  computerTurnRateDegreesPerSecond: { label: "computer turn rate, degrees per second", min: 30, max: 460, step: 0.1, value: 143.2 },
+  bodyPointsGainedPerFood: { label: "length gained per food (body points)", min: 1, max: 100, step: 1, value: 20 },
+  shrinkBodyPointsPerSecond: { label: "shrinking, body points per second", min: 0, max: 20, step: 0.5, value: 3 },
+  minimumLivingBodyPointCount: { label: "starves below (body points)", min: 2, max: 60, step: 1, value: 15 },
+  computerTurnRateDegreesPerSecond: { label: "computer turn rate, degrees per second", min: 30, max: 460, step: 0.1, value: 50 },
   shareLostAtCut: { label: "share of each piece lost at a cut, given to the cutter", min: 0, max: 0.5, step: 0.01, value: 0.1 },
-  cuttingPauseSeconds: { label: "after cutting, can't cut again for, s", min: 0, max: 2, step: 0.05, value: 0.3 },
-  newSnakeGraceSeconds: { label: "new snake can't cut, nor be cut by its other half, for, s", min: 0, max: 3, step: 0.05, value: 0.8 },
-  newSnakeStraightSeconds: { label: "new snake goes straight after a cut, s", min: 0, max: 3, step: 0.05, value: 0.5 },
-  computerRandomOffsetDegrees: { label: "computer aims off the food by at most, degrees", min: 0, max: 90, step: 1, value: 10 },
+  cuttingPauseSeconds: { label: "after cutting, can't cut again for, s", min: 0, max: 2, step: 0.05, value: 0.05 },
+  newSnakeGraceSeconds: { label: "new snake can't cut, nor be cut by its other half, for, s", min: 0, max: 3, step: 0.05, value: 0.5 },
+  newSnakeStraightSeconds: { label: "new snake goes straight after a cut, s", min: 0, max: 3, step: 0.05, value: 0.2 },
+  computerRandomOffsetDegrees: { label: "computer aims off the food by at most, degrees", min: 0, max: 90, step: 1, value: 15 },
   computerOffsetChangeShortestSeconds: { label: "computer picks a new offset after at least, s", min: 0.05, max: 5, step: 0.05, value: 0.5 },
   computerOffsetChangeLongestSeconds: { label: "computer picks a new offset after at most, s", min: 0.05, max: 10, step: 0.05, value: 2 },
-  computerOffsetFadeDistancePixels: { label: "computer offset fades out within, pixels of food", min: 0, max: 800, step: 10, value: 200 },
-  computerMaximumTurnRateMultiplier: { label: "computer most turn rate from tapping, ×", min: 1, max: 10, step: 0.1, value: 4 },
+  computerOffsetFadeDistancePixels: { label: "computer offset fades out within, pixels of food", min: 0, max: 800, step: 10, value: 100 },
+  computerMaximumTurnRateMultiplier: { label: "computer most turn rate from tapping, ×", min: 1, max: 10, step: 0.1, value: 6 },
   computerTappingDistancePixels: { label: "computer starts tapping within, pixels of food", min: 0, max: 800, step: 10, value: 250 },
-  computerFullTappingAngleDegrees: { label: "computer taps fully when this far off the food, degrees", min: 1, max: 180, step: 1, value: 90 },
-  computerSlowsWithinDegreesOfCourse: { label: "computer turns slower within, degrees of its course", min: 0.5, max: 115, step: 0.1, value: 14.3 },
+  computerFullTappingAngleDegrees: { label: "computer taps fully when this far off the food, degrees", min: 1, max: 180, step: 1, value: 45 },
+  computerSlowsWithinDegreesOfCourse: { label: "computer turns slower within, degrees of its course", min: 0.5, max: 115, step: 0.1, value: 10 },
   computerTurnSmoothingPerSecond: { label: "computer turn smoothing, per second (lower = gentler)", min: 0.5, max: 30, step: 0.5, value: 20 },
   computerRandomSteeringAfterDegrees: { label: "computer steers randomly after turning one way, degrees", min: 90, max: 1800, step: 5, value: 360 },
   mutationSmallestShare: { label: "a new snake's settings change by at least, share", min: 0, max: 1, step: 0.01, value: 0.05 },
-  mutationLargestShare: { label: "a new snake's settings change by at most, share", min: 0, max: 1, step: 0.01, value: 0.25 },
-  computerRandomSteeringSeconds: { label: "computer random steering after a full round, s", min: 0, max: 2, step: 0.05, value: 0.5 },
+  mutationLargestShare: { label: "a new snake's settings change by at most, share", min: 0, max: 1, step: 0.01, value: 0.1 },
+  computerRandomSteeringSeconds: { label: "computer random steering after a full round, s", min: 0, max: 2, step: 0.05, value: 0.3 },
 };
 // The settings panel shows the settings in these groups, each one opened and closed by clicking its name.
 const SETTING_CATEGORIES = [
-  { name: "Speed", keys: ["snakeSpeedPixelsPerSecond", "speedGainPerMinute"] },
+  { name: "Speed", keys: ["snakeSpeedPixelsPerSecond", "speedGainPerMinute", "computerMaximumSpeedPixelsPerSecond"] },
   { name: "Player turning", keys: ["playerTurnRateDegreesPerSecond", "extraTurnRatePerTap", "maximumTurnRateMultiplier", "turningContinuesAfterReleaseSeconds", "easeSinglePressTurning", "turnRateSmoothingPerSecond"] },
   { name: "Food", keys: ["foodRadiusPixels", "secondsBetweenFoodSpawns", "foodOnScreen", "extraFoodPerAdditionalSnake"] },
   { name: "Length and starving", keys: ["bodyPointsGainedPerFood", "shrinkBodyPointsPerSecond", "minimumLivingBodyPointCount"] },
@@ -295,7 +296,7 @@ function isTurning(input, now) { return input.held || now - input.releasedAtSeco
 //   view [width, height], settings (at the start), durationSeconds, playerDiedAtSeconds (null: alive),
 //   samples: [seconds, player length in body points (null: dead), living computer snakes, food] once a second,
 //   keys: [seconds, "L" or "R", 1 down / 0 up],
-//   events: [seconds, kind]; kinds: player-ate, player-cut-by-computer, player-cut-self,
+//   events: [seconds, kind]; kinds: player-ate, player-cut-by-computer, player-cut-self, computer-spawned-by-hand,
 //     player-cut-computer, player-died, no-computer-snakes (a living player and no living computer snake,
 //     recorded each time that starts).
 const gameRecordings = [];
@@ -325,6 +326,17 @@ function recordGameSample(player) {
   if (lastSample && sessionSeconds - lastSample[0] < 1) return;
   currentGameRecording.samples.push([roundedSeconds(), player ? player.bodyPoints.length : null, computerCount, foods.length]);
 }
+// Saves the same JSON as a file (snake-recordings-<date and time>.json), for long sessions that are
+// awkward to paste (added on 2026-11-30).
+document.getElementById("save-recordings-button").addEventListener("click", event => {
+  event.currentTarget.blur();
+  const text = JSON.stringify({ experience: "snake", recordingFormatVersion: 1, games: gameRecordings });
+  const link = Object.assign(document.createElement("a"), {
+    href: URL.createObjectURL(new Blob([text], { type: "application/json" })),
+    download: `snake-recordings-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-")}.json`,
+  });
+  link.click(); setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+});
 document.getElementById("copy-recordings-button").addEventListener("click", async event => {
   event.currentTarget.blur();
   const games = gameRecordings;
@@ -359,9 +371,25 @@ let foods = [];
 let sessionSeconds = 0;
 // A snake can carry its own values for some settings (snake.ownSettings); the rest come from the panel.
 const settingsForSnake = snake => (snake && snake.ownSettings ? { ...settings, ...snake.ownSettings } : settings);
-const currentSnakeSpeed = snake => settingsForSnake(snake).snakeSpeedPixelsPerSecond + settings.speedGainPerMinute * sessionSeconds / 60;
+// Computer snakes never go faster than the computer speed cap (asked for by the human, 2026-11-30).
+const currentSnakeSpeed = snake => {
+  const speed = settingsForSnake(snake).snakeSpeedPixelsPerSecond + settings.speedGainPerMinute * sessionSeconds / 60;
+  return snake && snake.controlledBy === "computer" ? Math.min(settings.computerMaximumSpeedPixelsPerSecond, speed) : speed;
+};
 const playerSnake = () => snakes.find(snake => snake.controlledBy === "player" && snake.deadForSeconds === null);
 
+// Prototype panel: adds a computer snake of the starting length at a random place away from the edges,
+// heading in a random direction, with the panel's settings (asked for by the human, 2026-11-30).
+function spawnComputerSnake() {
+  const headX = viewWidth * (0.2 + Math.random() * 0.6), headY = viewHeight * (0.2 + Math.random() * 0.6);
+  const heading = Math.random() * 2 * Math.PI, bodyPoints = [];
+  for (let index = 1; index <= INITIAL_BODY_POINT_COUNT; index++) {
+    bodyPoints.push({ x: headX - Math.cos(heading) * index * BODY_POINT_SPACING_PIXELS, y: headY - Math.sin(heading) * index * BODY_POINT_SPACING_PIXELS });
+  }
+  snakes.push(createSnake(headX, headY, heading, bodyPoints, "computer"));
+  recordGameEvent("computer-spawned-by-hand");
+}
+document.getElementById("spawn-computer-button").addEventListener("click", event => { event.currentTarget.blur(); spawnComputerSnake(); });
 function spawnPlayer() {
   const startX = viewWidth / 2, startY = viewHeight / 2;
   const bodyPoints = [];
@@ -381,6 +409,15 @@ function restartSession() {
 }
 // The button keeps no focus, so the arrow keys keep steering after a click.
 resetButton.addEventListener("click", () => { resetButton.blur(); restartSession(); });
+
+// The R key does what the reset button does (decided by the human, 2026-11-30), also before the button
+// has faded in; not while typing into the panel.
+window.addEventListener("keydown", event => {
+  if (event.key.toLowerCase() !== "r" || event.ctrlKey || event.metaKey || event.altKey || event.repeat) return;
+  if (event.target.matches && event.target.matches("input, select, textarea")) return;
+  event.preventDefault();
+  restartSession();
+});
 restartSession();
 
 function killSnake(snake) { if (snake.deadForSeconds === null) snake.deadForSeconds = 0; }

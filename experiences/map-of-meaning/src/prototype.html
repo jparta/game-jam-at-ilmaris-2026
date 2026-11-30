@@ -382,11 +382,19 @@ const labelFontSize = node => fontSizeForDepth(node.depth) * node.sizeMultiplier
 
 // ---------- language sizes (decided by the human, 2026-11-30) ----------
 // Words in the first word's language are bigger. Hovering over a word in another language makes that
-// language's words bigger instead, for as long as the pointer is on it. The first word itself keeps
+// language's words bigger instead, until the pointer moves off it. The first word itself keeps
 // its own size. The size changes smoothly (an exponential approach, with the given time constant).
 let pointerScreenX = null, pointerScreenY = null;
-window.addEventListener("mousemove", event => { pointerScreenX = event.clientX; pointerScreenY = event.clientY; });
-document.addEventListener("mouseleave", () => { pointerScreenX = pointerScreenY = null; });
+// The hovered language is decided only when the pointer moves (2026-11-30): the bigger words push the
+// layout around, so a word slid out from under a still pointer at once and the sizes snapped back,
+// which looked as if hovering did nothing. Now the language stays until the pointer moves again.
+let hoveredLanguage = null;
+window.addEventListener("mousemove", event => {
+  pointerScreenX = event.clientX; pointerScreenY = event.clientY;
+  const hovered = rootNode ? hoveredNode() : null;
+  hoveredLanguage = hovered ? hovered.language : null;
+});
+document.addEventListener("mouseleave", () => { pointerScreenX = pointerScreenY = null; hoveredLanguage = null; });
 function hoveredNode() {
   if (pointerScreenX === null) return null;
   let found = null;
@@ -398,8 +406,7 @@ function hoveredNode() {
   return found;
 }
 function updateLabelSizes(elapsedSeconds) {
-  const hovered = hoveredNode();
-  const biggerLanguage = hovered ? hovered.language : rootNode.language;
+  const biggerLanguage = hoveredLanguage || rootNode.language;
   const seconds = layoutSettings.languageSizeChangeSeconds.value;
   const approach = seconds > 0 ? 1 - Math.exp(-elapsedSeconds / seconds) : 1;
   for (const node of networkNodesByKey.values()) {
@@ -466,7 +473,7 @@ async function startWithTypedWord() {
   networkNodesByKey.set(nodeKey(word, language), rootNode);
   requestChildren(rootNode);
 }
-function clearToTyping() { startCount++; rootNode = null; revealQueue = []; networkNodesByKey = new Map(); networkEdges = []; typedWord = ""; resetCamera(); resetButton.classList.remove("visible"); }
+function clearToTyping() { startCount++; rootNode = null; hoveredLanguage = null; revealQueue = []; networkNodesByKey = new Map(); networkEdges = []; typedWord = ""; resetCamera(); resetButton.classList.remove("visible"); }
 // Starts over at typing; the button keeps no focus, so typing goes on working after a click.
 const resetButton = document.getElementById("reset-button");
 resetButton.addEventListener("click", () => { resetButton.blur(); clearToTyping(); });
