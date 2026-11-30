@@ -29,8 +29,10 @@ MEASURES = {
     "cleared": lambda g: g["zeroAgainSeconds"] is not None,
 }
 
-def normal_two_sided_p(z):
-    return math.erfc(abs(z) / math.sqrt(2))
+def p_value(effect, variance):
+    # Two-sided, normal distribution. No spread at all (every game the same) gives no evidence.
+    if variance <= 0: return 1.0
+    return math.erfc(abs(effect / math.sqrt(variance)) / math.sqrt(2))
 
 def mean_and_variance_of_mean(values):
     n = len(values)
@@ -41,7 +43,7 @@ def mean_and_variance_of_mean(values):
 rows = [json.loads(line) for line in open(sys.argv[1], encoding="utf-8")]
 minimum_points = float(sys.argv[2]) if len(sys.argv) > 2 else 3
 family_p = float(sys.argv[3]) if len(sys.argv) > 3 else 0.01
-rows = [r for r in rows if r.get("switches")]
+rows = [r for r in rows if r.get("switches") and r["id"].startswith("mixed")]  # only the random mixes
 names = list(rows[0]["switches"])
 by_skill = defaultdict(list)
 for row in rows: by_skill[row["skill"]].append(row)
@@ -55,14 +57,14 @@ for skill, games in sorted(by_skill.items()):
             off = [o for o, g in zip(outcome, games) if not g["switches"][name]]
             (m1, v1), (m0, v0) = mean_and_variance_of_mean(on), mean_and_variance_of_mean(off)
             effect = m1 - m0
-            effects.append((skill, measure, name, 100 * effect, normal_two_sided_p(effect / math.sqrt(v1 + v0))))
+            effects.append((skill, measure, name, 100 * effect, p_value(effect, v1 + v0)))
         for a, b in combinations(names, 2):
             cells = {}
             for both in ((1, 1), (1, 0), (0, 1), (0, 0)):
                 cells[both] = mean_and_variance_of_mean([o for o, g in zip(outcome, games) if (g["switches"][a], g["switches"][b]) == both])
             effect = (cells[1, 1][0] - cells[1, 0][0] - cells[0, 1][0] + cells[0, 0][0]) / 2
             variance = sum(v for _, v in cells.values()) / 4
-            effects.append((skill, measure, f"{a} + {b}", 100 * effect, normal_two_sided_p(effect / math.sqrt(variance))))
+            effects.append((skill, measure, f"{a} + {b}", 100 * effect, p_value(effect, variance)))
 
 # Holm over the whole table.
 order = sorted(range(len(effects)), key=lambda i: effects[i][4])

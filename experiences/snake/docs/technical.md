@@ -156,3 +156,20 @@ Asked for by the human: hypotheses for what advanced players do, tested by switc
 - Hunting on every decision: at 0.7 slightly better (cleared 31% vs 25%, p 0.07), at 1.0 no change.
 
 Change to the bot: the defence used to aim at exactly 0.8 x the starving length behind the threat's head, which needs knowledge a person doesn't have; it now aims 8 to 28 body points behind the head.
+
+### Simulation time step (2026-11-30, late)
+
+The human asked whether the simulation's time step matters. The trials so far ran the game in steps of 1/20 s; the browser runs it at the display's rate (usually 1/60 s). The plain bot on the defaults, 400 games per row:
+
+| Skill | Measure | 1/20 s | 1/30 s | 1/60 s | 1/120 s |
+|---|---|---|---|---|---|
+| 0.4 | grew | 17% | 25% | 24% | 27% |
+| 0.7 | cleared | 25% | 17% | 17% | 19% |
+| 0.7 | food eaten | 20.4 | 17.1 | 17.1 | 17.7 |
+| 1.0 | cleared | 8% | 6% | 4% | 4% |
+
+1/30, 1/60 and 1/120 agree; 1/20 doesn't (likely because a 66 ms key press and the bot's decisions are rounded to 50 ms steps). From now on trials run at 1/60 s (`options.timeStepSeconds`), about three times slower. Results before this, including the calibration against the human's games and the preset search, were at 1/20 and need checking again at 1/60.
+
+### Twenty hypothesis switches, tested in random mixes (2026-11-30, late)
+
+The human chose to test 20 behaviours together: every game gets its own random mix, each switch on in half the games. The switches are listed at the top of HYPOTHESIS_SWITCHES in bot-harness.js. Switched on, a behaviour is used on every decision whatever the skill, so its value can be compared across skills. Shedding length first aimed the head at its own body and almost never cut; it now curls into a tight circle (self-cuts per game at skill 1.0: 1.85 against 1.3). analyze-switches.py gives each switch's and each pair's effect in percentage points on each ladder step, with p-values and the Holm correction. The first run: 120,000 games, skills 0.4, 0.7 and 1.0, at 1/60 s.
