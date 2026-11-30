@@ -54,3 +54,10 @@ Zigzags, sharp corners and smooth curves show up in the trails.
 
 ## Numbers are not enough for how things look
 A numeric log can be correct and still miss how something looks; for example, a sudden sharp turn. When the question is how something looks or feels, check it visually too: trails, or screenshots taken a short time apart.
+
+## Snake bot trials
+experiences/snake/tests/ holds a bot player and a parallel runner, for difficulty trials:
+- bot-harness.js: injected into the Snake prototype page. It replaces the page's clock with a simulated one, runs the game in fast simulation, and plays with the arrow keys through the page's own key handlers. `playBotGame(skill, settingsOverride, options)` plays one game and returns survival, whether the field got back to zero computer snakes with the player alive, and counts. Skill (0 to 1) sets reaction time, tap speed, look-ahead, aim error and how often it hunts computer snakes (see the file).
+- run-trials.mjs: `node run-trials.mjs jobs.json results.jsonl [workers]` runs jobs (`[{ id, skill, settings, games }]`) in that many headless Chrome pages at once (14 on this 16-core machine runs about 1000 short games a minute). The local server must be running.
+- analyze-trials.py: `python analyze-trials.py results.jsonl` compares every configuration with the baseline at each skill, with p-values. Job ids must be "<configuration> | skill <s>".
+Start a long run in a terminal tab so its progress shows there.
