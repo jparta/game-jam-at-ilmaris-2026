@@ -237,3 +237,13 @@ Other findings (Holm, every skill tested):
 - No effect: hunting from behind, hunting the longest, cutting near the tail (small mixed effects).
 
 Round 4 (designed from this) tests the mechanism, with the cap at 150: a cap only before the first computer snake appears; at the cap, curling to cut itself instead of heading for the middle; curling to cut itself at 120 when the board is empty. Kept: defence, retreating, 40 px from the edges, wrap sight, middle preference (0.4), preferring targets ahead. The bot now also reports its length at its first self-cut.
+
+#### Round 4 results (150,000 games, 30,000 per skill, 1/30 s; analysed 00:12)
+
+The cap of 150 held only until the first computer snake appeared works as well as one that always holds (cleared at 1.0: always 12.9%, only before 13.5%, no cap 8.3%; at 0.7: 29.8%, 29.9%, 24.5%). So the length at the first self-cut is what matters. Curling to cut itself at 120 whenever the board is empty: cleared +12.9 points at 0.7, +5.2 at 0.85, +1.2 at 1.0; lasted 30 s +10.4, +6.4, +7.7; it hurts 0.45 (cleared -7.4), where the snake is better off long. ("Grew" falls with it because the snake never reaches 160; that is the measure, not a failure.) Curling at the cap of 150 instead of heading for the middle hurts (cleared -2.8 to -4.0 at 0.7-1.0): heading for the middle cuts later and somewhere calmer.
+
+By length at the first self-cut (first-cut-length.py; across all the mixes, so the groups also differ in which switches were on): at skill 0.7, cut at 100-125 body points: most computer snakes at once 3.5, cleared 39%; 150-175: 4.2, 21%; 200-250: 5.0, 7%; 300 or more: 6.3, 5%. At 0.85: 20.5% falling to 3%. At 1.0 clearing is 12-15% up to 200 and falls to 3% above 300; at the same length 1.0 ends up with more computer snakes at once than 0.7 (4.7 vs 3.5 at 100-125), so something besides length works against the top bot.
+
+Repeated: preferring targets ahead (grew +28.3 at 0.45, hurts clearing at 0.7-0.85 by about 2), wrap sight (helps 0.2-0.45; cleared +2.0 at 1.0 this time), 40 px from the edges (hurts 0.2-0.45), defence (lasted 30 s +3.1 at 1.0), retreating (mixed: lasted 30 s +2.7 at 0.7, -2.5 at 1.0).
+
+Round 5 (designed from this) asks which basic skill traits work against the top bot: twice the reaction time, 1.4 x the time between taps, 0.75 x the look-ahead, 8 degrees more aim error, half the hunting, with early self-cutting at 120, length control (150), defence, wrap sight, cutting near the head, finishing the last one and cutting to kill. Skills 0.7, 0.85 and 1.0, 50,000 games each.
