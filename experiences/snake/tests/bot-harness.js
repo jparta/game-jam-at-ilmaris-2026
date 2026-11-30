@@ -15,8 +15,8 @@
 //   food race: skips a food a computer snake will reach first (0 at skill 0.4, all decisions at 1);
 //   cutting to kill: when hunting, goes for the shortest computer snake, whose pieces are likelier to be
 //     too short to live (0 at skill 0.6, all decisions at 1);
-//   defence: notices a computer snake heading for its body and cuts that snake just behind its head, so
-//     the head piece is too short to live (0 at skill 0.7, 0.9 of decisions at 1);
+//   defence: notices a computer snake heading for its body and cuts that snake roughly behind its head
+//     (8 to 28 body points), so the head piece is likely too short to live (0 at skill 0.7, 0.9 of decisions at 1);
 //   eating when short: doesn't hunt while its snake is shorter than twice the starving length plus 40
 //     body points, and eats instead (0 at skill 0.5, all decisions at 1);
 //   seeing across the wraparound: judges targets and threats by the shorter way across an edge (0 at
@@ -24,6 +24,14 @@
 // Its own body's path check always knows about wrapping.
 // Tap timing is uneven, like the human's (2026-11-30): every gap between taps and every hold is
 // multiplied by a random factor between 0.7 and 1.4.
+// Hypothesis switches (for testing skills, 2026-11-30; off by default, set through options.botOverrides):
+//   lengthCap: above this many body points it stops eating and goes for computer snakes (or, with
+//     lengthCapHunts false, only toward the middle of the screen);
+//   foodRaceMargin: food race skips a food when a computer head gets there in under this x its own time
+//     (0.8 by default: clearly first; 1.2: also when the computer arrives just after);
+//   crowdCostPixels: added to a target's cost for every computer snake head within 150 px of it;
+//   cutNearHead: when hunting, aims 8 to 28 body points behind the computer snake's head (a rough guess,
+//     not the exact starving length) instead of the middle of its body.
 // Decision: it aims at the food with the least (distance + turning radius x angle) and checks its path
 // for bodies (see decide below).
 // Clock: performance.now is replaced by a simulated clock, so the game's real-clock key timing
@@ -61,7 +69,8 @@
       huntChance: huntChanceOverride ?? Math.min(1, skill), holdSeconds: 0.066,
       middlePreference: clamp01(skill),
       foodRaceChance: clamp01((skill - 0.4) / 0.6), eatWhenShortChance: clamp01((skill - 0.5) / 0.5), killCutChance: clamp01((skill - 0.6) / 0.4),
-      defenceChance: 0.9 * clamp01((skill - 0.7) / 0.3), wrapSightChance: clamp01((skill - 0.7) / 0.3), secondsUntilDecision: 0, direction: 0, tapping: false,
+      defenceChance: 0.9 * clamp01((skill - 0.7) / 0.3), wrapSightChance: clamp01((skill - 0.7) / 0.3), lengthCap: Infinity, lengthCapHunts: true, foodRaceMargin: 0.8, crowdCostPixels: 0, cutNearHead: false,
+      secondsUntilDecision: 0, direction: 0, tapping: false,
       heldKey: null, secondsUntilRelease: 0, secondsUntilNextTap: 0, aimError: 0,
     };
   }
@@ -127,7 +136,9 @@
     if (Math.random() < bot.defenceChance) {
       const threat = nearestThreat(player, acrossWrap);
       if (threat) {
-        const index = Math.min(threat.snake.bodyPoints.length - 1, Math.max(0, Math.floor(settings.minimumLivingBodyPointCount * 0.8)));
+        // A rough guess, 8 to 28 body points behind the head: a person can't know the exact starving length
+        // (changed from 0.8 x the starving length on 2026-11-30, which was perfect knowledge).
+        const index = Math.min(threat.snake.bodyPoints.length - 1, 8 + Math.floor(Math.random() * 21));
         targets.push(threat.snake.bodyPoints[index]);
       }
     }
@@ -141,7 +152,14 @@
         const shortest = Math.min(...computers.map(snake => snake.bodyPoints.length));
         computers = computers.filter(snake => snake.bodyPoints.length === shortest);
       }
-      for (const snake of computers) targets.push(snake.bodyPoints[Math.floor(snake.bodyPoints.length / 2)]);
+      for (const snake of computers) {
+        const index = bot.cutNearHead ? Math.min(snake.bodyPoints.length - 1, 8 + Math.floor(Math.random() * 21)) : Math.floor(snake.bodyPoints.length / 2);
+        targets.push(snake.bodyPoints[index]);
+      }
+    }
+    if (!targets.length && player.bodyPoints.length > bot.lengthCap) {
+      if (bot.lengthCapHunts) for (const snake of snakes) if (snake.controlledBy === "computer" && snake.deadForSeconds === null && snake.bodyPoints.length > 2) targets.push(snake.bodyPoints[Math.floor(snake.bodyPoints.length / 2)]);
+      if (!targets.length) targets.push({ x: viewWidth / 2, y: viewHeight / 2 });
     }
     if (!targets.length) {
       // Food race: skip food that a computer snake's head is clearly closer to (in time).
@@ -151,7 +169,7 @@
         if (racing) {
           const playerSeconds = Math.hypot(delta(player.headX, food.x, viewWidth), delta(player.headY, food.y, viewHeight)) / playerSpeed;
           const lost = snakes.some(snake => snake.controlledBy === "computer" && snake.deadForSeconds === null
-            && Math.hypot(delta(snake.headX, food.x, viewWidth), delta(snake.headY, food.y, viewHeight)) / currentSnakeSpeed(snake) < 0.8 * playerSeconds);
+            && Math.hypot(delta(snake.headX, food.x, viewWidth), delta(snake.headY, food.y, viewHeight)) / currentSnakeSpeed(snake) < bot.foodRaceMargin * playerSeconds);
           if (lost) continue;
         }
         targets.push(food);
@@ -163,7 +181,9 @@
       const dx = delta(player.headX, food.x, viewWidth), dy = delta(player.headY, food.y, viewHeight);
       const angle = Math.atan2(Math.sin(Math.atan2(dy, dx) - player.headingRadians), Math.cos(Math.atan2(dy, dx) - player.headingRadians));
       const fromMiddle = Math.hypot(food.x - viewWidth / 2, food.y - viewHeight / 2);
-      const cost = Math.hypot(dx, dy) + turningRadius * Math.abs(angle) + bot.middlePreference * fromMiddle;
+      let crowd = 0;
+      if (bot.crowdCostPixels) for (const snake of snakes) if (snake.controlledBy === "computer" && snake.deadForSeconds === null && Math.hypot(delta(food.x, snake.headX, viewWidth), delta(food.y, snake.headY, viewHeight)) < 150) crowd++;
+      const cost = Math.hypot(dx, dy) + turningRadius * Math.abs(angle) + bot.middlePreference * fromMiddle + bot.crowdCostPixels * crowd;
       if (!best || cost < best.cost) best = { cost, angle };
     }
     const angle = best ? best.angle + bot.aimError : 0;
