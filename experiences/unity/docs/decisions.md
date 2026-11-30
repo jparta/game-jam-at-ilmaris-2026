@@ -42,3 +42,5 @@
 - **Ducks' wall weighted by nearness.** Decided by the human: the wall counts by how near it is. The agent weighted both the wall point and the followers' center by 1 / distance, with a wall weight slider.
 - **No storing settings in the browser.** Decided by the human: a reload resets the settings.
 - **Ducks: zigzag and corners.** Decided by the human: the leader doesn't change direction too much from its previous move in most cases, and in a corner the ducklings count less. The agent limited the turn to 20° per move, let the leader slide along walls instead of heading for the middle, and scaled the ducklings' weight down within 15% of the diagonal from a corner; all are sliders.
+- **2026-11-30 — Two leaders wander around the middle.** Decided by the human: the leaders avoid the edges from far away. The agent made it a heading turn, scaled by nearness to the edges, with two sliders; the human tunes them. New defaults for two leaders pasted by the human.
+- **2026-11-30 — Leader moves and follower moves apart.** Decided by the human: in both scenarios with free followers, the leaders move first (in random order among themselves) and then the followers.

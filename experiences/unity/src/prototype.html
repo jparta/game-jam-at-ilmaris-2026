@@ -118,6 +118,8 @@ const SETTING_DEFINITIONS = {
   separationStart: { label: "leader separation at start (of diagonal)", min: 0, max: 0.5, step: 0.005 },
   separationGrowthPerLeaderMove: { label: "separation growth per leader move", min: 0, max: 0.1, step: 0.001 },
   separationExitThreshold: { label: "leaders leave at separation", min: 0.01, max: 1.2, step: 0.01 },
+  leaderEdgeAvoidanceDistance: { label: "leaders turn away from edges within (of diagonal)", min: 0, max: 0.5, step: 0.005 },
+  leaderEdgeAvoidanceTurnDegrees: { label: "leaders' turn away from an edge, at most, degrees per move", min: 0, max: 180, step: 1 },
   startRectangleLength: { label: "start rectangle, leaders to followers (of diagonal)", min: 0, max: 0.5, step: 0.005 },
   startRectangleWidth: { label: "start rectangle, side to side (of diagonal)", min: 0, max: 0.5, step: 0.005 },
 };
@@ -127,11 +129,13 @@ const DEFAULT_SETTINGS_BY_SCENARIO = {
     secondsBetweenMoves: 0.5, leaderMoveMinimum: 0.03, leaderMoveMaximum: 0.06, leaderAngleOffsetDegrees: 10,
     followerMovesPerFollower: 2, followerCloseMinimum: 0.1, followerCloseMaximum: 0.25, followerAngleErrorDegrees: 25, followerArrivalDistance: 0.03,
   },
+  // Pasted by the human on 2026-11-30. The edge avoidance values are the agent's untuned starting point.
   twoLeadersTwoFollowers: {
-    secondsBetweenMoves: 0.5, leaderMoveMinimum: 0.03, leaderMoveMaximum: 0.06, leaderHeadingChangeShareOfTurn: 0.1,
-    followerMovesPerFollower: 2, followerCloseMinimum: 0.1, followerCloseMaximum: 0.25, followerAngleErrorDegrees: 25, followerArrivalDistance: 0.03,
+    secondsBetweenMoves: 0.75, leaderMoveMinimum: 0.02, leaderMoveMaximum: 0.03, leaderHeadingChangeShareOfTurn: 0.1,
+    followerMovesPerFollower: 2, followerCloseMinimum: 0.1, followerCloseMaximum: 0.2, followerAngleErrorDegrees: 25, followerArrivalDistance: 0.03,
     separationStart: 0.01, separationGrowthPerLeaderMove: 0.01, separationExitThreshold: 0.06,
     startRectangleLength: 0.05, startRectangleWidth: 0.03,
+    leaderEdgeAvoidanceDistance: 0.2, leaderEdgeAvoidanceTurnDegrees: 20,
   },
   ducks: {
     // A cycle is the leader's move plus one move per duck, so the time between moves is the cycle
@@ -266,23 +270,49 @@ function followerMoveTarget(dot, target, settings, allowOffScreen = false) {
 }
 
 // The cycle for scenarios with free followers: every dot gets its set number of moves per cycle
-// (each leader 1, each follower "follower moves per follower"); only their order is random.
+// (each leader 1, each follower "follower moves per follower"). The leaders all move first, in random
+// order, and then the followers, in random order (decided by the human, 2026-11-30: leader moves and
+// follower moves are separated). Before that, the whole cycle was shuffled together, so between two
+// leader moves one follower could move twice and the other not at all.
 // Returns the next { role, index } and whether it starts a new cycle.
+function shuffled(items) {
+  for (let index = items.length - 1; index > 0; index--) { // Fisher-Yates shuffle
+    const other = Math.floor(Math.random() * (index + 1));
+    [items[index], items[other]] = [items[other], items[index]];
+  }
+  return items;
+}
 function nextMoverInShuffledCycle(state, leaderCount, followerCount, settings) {
   let startsNewCycle = false;
   if (!state.cycle || !state.cycle.length) {
-    state.cycle = [];
-    for (let index = 0; index < leaderCount; index++) state.cycle.push({ role: "leader", index });
+    const leaderMoves = [], followerMoves = [];
+    for (let index = 0; index < leaderCount; index++) leaderMoves.push({ role: "leader", index });
     for (let index = 0; index < followerCount; index++) {
-      for (let move = 0; move < settings.followerMovesPerFollower; move++) state.cycle.push({ role: "follower", index });
+      for (let move = 0; move < settings.followerMovesPerFollower; move++) followerMoves.push({ role: "follower", index });
     }
-    for (let index = state.cycle.length - 1; index > 0; index--) { // Fisher-Yates shuffle
-      const other = Math.floor(Math.random() * (index + 1));
-      [state.cycle[index], state.cycle[other]] = [state.cycle[other], state.cycle[index]];
-    }
+    state.cycle = [...shuffled(leaderMoves), ...shuffled(followerMoves)];
     startsNewCycle = true;
   }
   return { ...state.cycle.shift(), startsNewCycle };
+}
+
+// Two leaders: within the avoidance distance of an edge, a leader's heading turns toward the inside,
+// by up to the set turn per move, scaled by nearness (none at the avoidance distance, all of it at the
+// edge). The inside direction is the sum of the pushes from every edge within the distance, so in a
+// corner it points out of the corner. Starting far from the edges keeps the leaders around the middle.
+function headingTurnedAwayFromEdges(point, heading, settings) {
+  const avoidanceDistance = settings.leaderEdgeAvoidanceDistance * diagonal();
+  if (!(avoidanceDistance > 0)) return heading;
+  let pushX = 0, pushY = 0, strongest = 0;
+  for (const [distance, x, y] of [[point.x, 1, 0], [viewWidth - point.x, -1, 0], [point.y, 0, 1], [viewHeight - point.y, 0, -1]]) {
+    const nearness = Math.max(0, 1 - distance / avoidanceDistance);
+    pushX += x * nearness; pushY += y * nearness; strongest = Math.max(strongest, nearness);
+  }
+  if (strongest === 0) return heading;
+  const insideAngle = Math.atan2(pushY, pushX);
+  const difference = Math.atan2(Math.sin(insideAngle - heading), Math.cos(insideAngle - heading));
+  const maximumTurn = degreesToRadians(settings.leaderEdgeAvoidanceTurnDegrees) * strongest;
+  return heading + Math.max(-maximumTurn, Math.min(maximumTurn, difference));
 }
 
 // ---------- scenarios ----------
@@ -318,8 +348,8 @@ const SCENARIOS = {
       });
       return [corner(1, -1), corner(1, 1), corner(-1, -1), corner(-1, 1)];
     },
-    // Every cycle, each leader moves once and each follower its set number of times, in random
-    // order. The first leader to move in a cycle moves freely; the second moves onto the circle
+    // Every cycle, each leader moves once, in random order, and then each follower its set number of
+    // times, in random order. The first leader to move in a cycle moves freely; the second moves onto the circle
     // around the first whose radius is the separation. Each leader keeps a heading and changes it a
     // little on every move. The separation grows with every leader move; when it reaches the exit
     // threshold, the leaders head for the same edge and leave the screen, and the followers, no
@@ -352,6 +382,7 @@ const SCENARIOS = {
           return [{ dot: mover, ...pointAt(mover, state.leavingAngle, length) }];
         }
         const spread = settings.leaderHeadingChangeShareOfTurn * 2 * Math.PI;
+        state.headings[moverIndex] = headingTurnedAwayFromEdges(mover, state.headings[moverIndex], settings);
         let target;
         if (isFirstLeaderThisCycle) {
           target = moveWithinSpread(mover, state.headings[moverIndex], spread, length);
