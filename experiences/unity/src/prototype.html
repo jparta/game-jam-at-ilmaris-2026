@@ -75,6 +75,20 @@ function loadObjectiveProgress() {
   return { version: 1, completed: false, scenarios: [] };
 }
 const objectiveProgress = loadObjectiveProgress();
+// Progress reset by the site (decided by the human, 2026-11-30): the site opens this page with
+// "progress-reset=<number>", raised by every reset. The number last seen is kept with the progress
+// (resetCount; missing counts as 0). A different number clears this experience's progress first.
+// Without the number in the address (for example on the playtest page), nothing is reset.
+(function applySiteProgressReset() {
+  const fromAddress = new URLSearchParams(location.search).get("progress-reset");
+  if (fromAddress === null || !Number.isFinite(Number(fromAddress))) return;
+  const siteResetCount = Number(fromAddress);
+  if ((objectiveProgress.resetCount || 0) === siteResetCount) return;
+  try { localStorage.removeItem(OBJECTIVE_STORAGE_KEY); } catch {}
+  for (const key of Object.keys(objectiveProgress)) delete objectiveProgress[key];
+  Object.assign(objectiveProgress, loadObjectiveProgress(), { resetCount: siteResetCount });
+  saveObjectiveProgress();
+})();
 function saveObjectiveProgress() { try { localStorage.setItem(OBJECTIVE_STORAGE_KEY, JSON.stringify(objectiveProgress)); } catch {} }
 // The first time the objective is reached: a momentary gold splash, and the site is told.
 function completeObjective() {
@@ -136,9 +150,11 @@ const SETTING_DEFINITIONS = {
   followerArrivalDistance: { category: "Followers", label: "follower stops within (of diagonal)", min: 0, max: 0.2, step: 0.005 },
   followerRepulsionDistance: { category: "Followers", label: "followers push each other within (of diagonal)", min: 0, max: 0.3, step: 0.005 },
   followerRepulsionStrength: { category: "Followers", label: "followers' push, share of the closeness", min: 0, max: 1, step: 0.01 },
-  separationStart: { category: "Two leaders", label: "leader separation at start (of diagonal)", min: 0, max: 0.5, step: 0.005 },
-  separationGrowthPerLeaderMove: { category: "Two leaders", label: "separation growth per leaders' turn (of diagonal)", min: 0, max: 0.1, step: 0.001 },
-  separationExitThreshold: { category: "Two leaders", label: "leaders leave at separation (of diagonal)", min: 0.01, max: 1.2, step: 0.01 },
+  leaderAttraction: { category: "Two leaders", label: "attraction: share of the distance to the other leader closed per move", min: 0, max: 1, step: 0.01 },
+  leaderAvoidanceStart: { category: "Two leaders", label: "avoidance at start", min: 0, max: 20, step: 0.001 },
+  leaderAvoidanceGrowthPerTurn: { category: "Two leaders", label: "avoidance growth per leaders' turn", min: 0, max: 1, step: 0.001 },
+  leaderAvoidanceExitThreshold: { category: "Two leaders", label: "leaders leave at avoidance", min: 0.01, max: 50, step: 0.01 },
+  leaderOwnHeadingJitterDegrees: { category: "Two leaders", label: "each leader's own direction offset, ± degrees", min: 0, max: 90, step: 1 },
   startRectangleLength: { category: "Two leaders", label: "start rectangle, leaders to followers (of diagonal)", min: 0, max: 0.5, step: 0.005 },
   startRectangleWidth: { category: "Two leaders", label: "start rectangle, side to side (of diagonal)", min: 0, max: 0.5, step: 0.005 },
 };
@@ -154,12 +170,15 @@ const DEFAULT_SETTINGS_BY_SCENARIO = {
     leaderEdgeAvoidanceDistance: 0.2, leaderEdgeAvoidanceTurnDegrees: 90, leaderCornerJumpMultiplier: 3,
   },
   // Pasted by the human on 2026-11-30. The edge avoidance values are the agent's untuned starting point.
+  // Pasted by the human on 2026-11-30. The pasted separation values (start 0.015, growth 0.001 per turn,
+  // leave at 0.2) became attraction and avoidance with the same resting separations at the start and at
+  // leaving, and about as many turns (185) in between; the own direction offset is the agent's start.
   twoLeadersTwoFollowers: {
-    secondsBetweenMoves: 0.75, leaderMoveMinimum: 0.02, leaderMoveMaximum: 0.03, leaderHeadingChangeDegrees: 36,
-    followerMovesPerFollower: 1, followerCloseMinimum: 0.1, followerCloseMaximum: 0.2, followerAngleErrorDegrees: 25, followerArrivalDistance: 0.03,
-    followerRepulsionDistance: 0.04, followerRepulsionStrength: 0.5,
-    separationStart: 0.01, separationGrowthPerLeaderMove: 0.01, separationExitThreshold: 0.06,
-    startRectangleLength: 0.05, startRectangleWidth: 0.03,
+    secondsBetweenMoves: 0.075, leaderMoveMinimum: 0.01, leaderMoveMaximum: 0.015, leaderHeadingChangeDegrees: 18,
+    followerMovesPerFollower: 1, followerCloseMinimum: 0.2, followerCloseMaximum: 0.25, followerAngleErrorDegrees: 10, followerArrivalDistance: 0.05,
+    followerRepulsionDistance: 0.1, followerRepulsionStrength: 0.25,
+    leaderAttraction: 0.2, leaderAvoidanceStart: 0.045, leaderAvoidanceGrowthPerTurn: 0.043, leaderAvoidanceExitThreshold: 8, leaderOwnHeadingJitterDegrees: 10,
+    startRectangleLength: 0.06, startRectangleWidth: 0.03,
     leaderEdgeAvoidanceDistance: 0.2, leaderEdgeAvoidanceTurnDegrees: 20, leaderCornerJumpMultiplier: 1,
   },
   ducks: {
@@ -415,32 +434,43 @@ const SCENARIOS = {
       return [corner(1, -1), corner(1, 1), corner(-1, -1), corner(-1, 1)];
     },
     // Every cycle, each leader moves once, in random order, and then each follower its set number of
-    // times, in random order. The leaders move as a pair (decided by the human, 2026-11-30): at the
-    // start of the leaders' turn, one direction is chosen for both (the shared heading, turned away
-    // from nearby edges and changed a little at random). The point between them moves along it by one
-    // leader move, and the leaders' new places are on the line through that point at right angles to
-    // the direction, the separation apart; each leader takes the place nearer to it. The separation
-    // grows by its growth every leaders' turn; when it reaches the exit threshold, the leaders stop
-    // avoiding the edges and wander off the screen, and the followers, no longer kept on screen, follow.
+    // times, in random order. At the start of the leaders' turn, the pair's shared heading turns away
+    // from nearby edges and changes a little at random. Each leader then moves one leader move along the
+    // shared heading, offset by its own small random angle, and is also pulled toward the other leader
+    // and pushed away from it (decided by the human, 2026-11-30, to look less rigid than fixed places):
+    //   pull = attraction x distance, push = avoidance x 0.001 / distance (distances in diagonals),
+    // so they settle where pull and push balance, at sqrt(avoidance x 0.001 / attraction). The push is
+    // capped at three leader moves, for when they come very close. The avoidance grows every leaders'
+    // turn; when it reaches the exit threshold, the leaders stop avoiding the edges and wander off the
+    // screen, and the followers, no longer kept on screen, follow them.
     // Followers aim at an average of the leaders' positions, weighted by 1 / distance², so the
     // nearer leader counts much more and a follower drifts into following one of them.
-    createState: () => ({ cycle: null, leaderTurnCount: 0, heading: null, leaving: false, plannedLeaderPlaces: null, separationShare: 0 }),
+    createState: () => ({ cycle: null, leaderTurnCount: 0, heading: null, leaving: false, leadersTurnStarted: false, avoidance: 0 }),
     nextMoves(dots, state, settings) {
       const leaders = dots.slice(0, 2), followers = dots.slice(2);
       // The pair starts heading away from the followers' center, as seen from the point between the leaders.
       if (state.heading === null) state.heading = angleFromTo(centerOf(followers), centerOf(leaders));
       const next = nextMoverInShuffledCycle(state, 2, followers.length, settings);
-      if (next.startsNewCycle) state.plannedLeaderPlaces = null;
+      if (next.startsNewCycle) state.leadersTurnStarted = false;
       if (next.role === "leader") {
-        const mover = leaders[next.index];
-        const length = leaderMoveLength(settings);
-        if (!state.plannedLeaderPlaces) {
+        if (!state.leadersTurnStarted) {
+          state.leadersTurnStarted = true;
           state.leaderTurnCount++;
-          state.separationShare = settings.separationStart + settings.separationGrowthPerLeaderMove * state.leaderTurnCount;
-          if (state.leaving || state.separationShare >= settings.separationExitThreshold) state.leaving = true;
-          state.plannedLeaderPlaces = plannedPairPlaces(leaders, state, settings, length, state.separationShare * diagonal());
+          state.avoidance = settings.leaderAvoidanceStart + settings.leaderAvoidanceGrowthPerTurn * (state.leaderTurnCount - 1);
+          if (state.avoidance >= settings.leaderAvoidanceExitThreshold) state.leaving = true;
+          const turned = state.leaving ? state.heading : headingTurnedAwayFromEdges(centerOf(leaders), state.heading, settings);
+          state.heading = turned + randomBetween(-1, 1) * degreesToRadians(settings.leaderHeadingChangeDegrees);
         }
-        const place = state.plannedLeaderPlaces[next.index];
+        const mover = leaders[next.index], other = leaders[1 - next.index];
+        const length = leaderMoveLength(settings);
+        const ownHeading = state.heading + randomBetween(-1, 1) * degreesToRadians(settings.leaderOwnHeadingJitterDegrees);
+        const along = pointAt(mover, ownHeading, length);
+        const distance = Math.max(1e-6, distanceBetween(mover, other) / diagonal());
+        const pull = settings.leaderAttraction * distance;
+        const push = Math.min(3 * length / diagonal(), state.avoidance * 0.001 / distance);
+        const towardOther = angleFromTo(mover, other);
+        const target = pointAt(along, towardOther, (pull - push) * diagonal());
+        const place = state.leaving ? target : clampInside(target);
         return [{ dot: mover, x: place.x, y: place.y }];
       }
       const follower = followers[next.index];
@@ -468,32 +498,6 @@ const SCENARIOS = {
   },
 };
 
-// The two leaders' next places (see the scenario). Tries directions within the heading change until
-// both places are on screen; if none fits, the pair heads for the middle of the screen. Returns the
-// places in the leaders' order, each leader getting the place nearer to it.
-// Leaving (decided by the human, 2026-11-30): the pair is no longer afraid of the edges, and is not
-// drawn to one either. The heading isn't turned away from edges and the places may be off screen, so
-// the pair wanders on and leaves wherever its heading takes it.
-function plannedPairPlaces(leaders, state, settings, length, separation) {
-  const between = centerOf(leaders);
-  const heading = state.leaving ? state.heading : headingTurnedAwayFromEdges(between, state.heading, settings);
-  const spread = degreesToRadians(settings.leaderHeadingChangeDegrees);
-  const placesAlong = angle => {
-    const newBetween = pointAt(between, angle, length);
-    return [pointAt(newBetween, angle + Math.PI / 2, separation / 2), pointAt(newBetween, angle - Math.PI / 2, separation / 2)];
-  };
-  let chosenAngle = null, places = null;
-  for (let attempt = 0; attempt < 40 && !places; attempt++) {
-    const angle = heading + randomBetween(-1, 1) * spread;
-    const candidate = placesAlong(angle);
-    if (state.leaving || candidate.every(isInside)) { chosenAngle = angle; places = candidate; }
-  }
-  if (!places) { chosenAngle = angleFromTo(between, middle()); places = placesAlong(chosenAngle).map(clampInside); }
-  state.heading = chosenAngle;
-  const keepOrder = distanceBetween(leaders[0], places[0]) + distanceBetween(leaders[1], places[1]);
-  const swapped = distanceBetween(leaders[0], places[1]) + distanceBetween(leaders[1], places[0]);
-  return keepOrder <= swapped ? places : [places[1], places[0]];
-}
 
 const EASING_FUNCTIONS = {
   easeOutQuad: t => 1 - (1 - t) * (1 - t),
@@ -710,9 +714,14 @@ function update(now) {
     }
   }
   const scenario = currentScenario();
-  const separationText = scenarioState.separationShare
-    ? ` · leader separation ${scenarioState.separationShare.toFixed(3)} of ${currentSettings().separationExitThreshold} (${Math.min(100, 100 * scenarioState.separationShare / currentSettings().separationExitThreshold).toFixed(0)}%)`
-    : "";
+  let separationText = "";
+  if (scenarioState.avoidance) {
+    const leaderSettings = currentSettings();
+    const separationNow = distanceBetween(dots[0], dots[1]) / diagonal();
+    const restingSeparation = leaderSettings.leaderAttraction > 0 ? Math.sqrt(scenarioState.avoidance * 0.001 / leaderSettings.leaderAttraction) : Infinity;
+    separationText = ` · leader avoidance ${scenarioState.avoidance.toFixed(3)} of ${leaderSettings.leaderAvoidanceExitThreshold} (${Math.min(100, 100 * scenarioState.avoidance / leaderSettings.leaderAvoidanceExitThreshold).toFixed(0)}%)`
+      + ` · separation ${separationNow.toFixed(3)}, resting ${restingSeparation.toFixed(3)} (of diagonal)`;
+  }
   readout.textContent = `easing ${EASING_NAMES[easingIndex]} (left and right arrows) · move ${moveSecondsNow().toFixed(2)} s · between moves ${secondsBetweenMovesNow().toFixed(2)} s · dots ${dots.length}/${scenario.dotsToStart}${scenario.moreDotsAllowed ? "+" : ""}${separationText}${scenarioState.leaving ? " · leaders leaving" : ""}`;
 }
 

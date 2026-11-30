@@ -18,6 +18,8 @@ The site knows only each experience's page address. It does not read or change a
 
 ## Progress
 
+(Resetting changed on 2026-11-30, see "Progress reset number" below; the next paragraphs describe the earlier wipe where they mention localStorage.clear().)
+
 The site keeps `jam-progress` in localStorage: `{ version: 1, unlockedCount }`. "objective-complete" from the experience at path position i makes unlockedCount at least i + 2 (capped at the number of experiences). Each experience keeps its own objective progress under its own key (see each experience's technical.md).
 
 A square that unlocks while its experience is away is updated once the opened experience has shrunk back (after 0.6 s); its background color changes from the locked blue to grey along an ease-in-out curve over 0.8 s. Thumbnails are not built yet, so there is no thumbnail to fade in.
@@ -41,3 +43,17 @@ Settings are in the playtesting panel (Ctrl+K), in categories, with copy, paste 
 Checked on 2026-11-30 at 1280 x 800: a bubble is 128 x 118 px; floating alone it stayed within 2.1 vmin of home over 10 s; with the pointer 30 px from its center it reached the 12 vmin cap within half a second and stayed there while the pointer stayed; after the pointer left it settled back within about 1 vmin in 2 s; motion paused while an experience was open and resumed after closing.
 
 Thumbnails: not built; the way to make them is a question to the human.
+
+## Progress reset number (2026-11-30)
+
+Decided by the human (option B in the Q&A): resetting no longer wipes the browser's storage. The site's progress is `{ version: 1, unlockedCount, resetCount }`; resetCount was added without changing the version (missing counts as 0). "reset progress" in the panel and `?reset-progress` raise resetCount by one and lock everything but the first experience. The site opens an experience with `progress-reset=<resetCount>` in its address. Each experience with an objective keeps the number it last saw as `resetCount` inside its own stored progress; when the address carries a different number, it clears its own progress (and stores the new number) before anything else, including before telling the site that its objective is done. Without the number in the address (the playtest page), nothing is reset. The site never reads or writes the experiences' storage. Checked: with Snake's objective stored as completed, a reset and then opening Snake cleared Snake's progress, and Map of Meaning stayed locked; opening Snake again cleared nothing more.
+
+## Floating bubbles: pull home instead of a cap (2026-11-30)
+
+The cap on the distance from home is gone (decided by the human). Beyond the floating radius, a pull back home is added: home pull x vmin x (distance beyond the floating radius in vmin)^exponent, toward home. Starting values (untuned): 6 and exponent 2. With the pointer 20 px from a bubble's center, the bubble settled at about 8 vmin from home.
+
+## Thumbnails (2026-11-30)
+
+Two kinds, to compare (decided by the human: A and B from the Q&A), chosen in the panel's "Thumbnails" category (default "still"); locked bubbles show none, and a thumbnail fades in over 2.4 s when its bubble unlocks.
+- still: site/src/thumbnails/<experience id>.jpg, 1280 x 800 JPEG screenshots (7 to 73 KB) taken in headless Chrome with the experiences' panels hidden: Snake with 5 computer snakes added, after 7 s; Map of Meaning with "light" typed, after 16 s; Unity's one leader and two followers with three dots placed, after 6 s; Vantage with 40 dots added. Shown as the bubble's background, covering the oval. The capture script is the agent's headless Chrome tool (not in the repo yet); retaking is needed when an experience's look changes.
+- live: each unlocked bubble holds an iframe of the experience at 1280 x 800, scaled down to cover the oval, with its panel hidden and without the reset number in its address (so it never resets progress). It runs without input, so Map of Meaning shows its empty typing screen and Unity waits for dots unless it happens to pick the two-leader scenario; making them show something would need a thumbnail mode in each experience, a change to the site-experience interface. The frames are removed when switching away from live.

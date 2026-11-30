@@ -22,6 +22,13 @@
     white-space: nowrap; opacity: 0; transition: opacity 0.2s; pointer-events: none;
   }
   .experience-bubble.named:hover .experience-name { opacity: 1; }
+  /* Thumbnails, cropped to the oval; they fade in when the bubble unlocks. */
+  .bubble-thumbnail {
+    position: absolute; inset: 0; border-radius: 50%; overflow: hidden; pointer-events: none;
+    opacity: 0; transition: opacity 2.4s ease-in-out; background-size: cover; background-position: center;
+  }
+  .experience-bubble:not(.locked) .bubble-thumbnail.shown { opacity: 1; }
+  .bubble-thumbnail iframe { position: absolute; left: 50%; top: 50%; width: 1280px; height: 800px; border: 0; transform-origin: center; }
   /* The opened experience grows out of its bubble to fill the screen, turning into a rectangle. */
   #experience-frame-holder {
     position: fixed; z-index: 1; background: #ffffff; overflow: hidden; display: none;
@@ -75,33 +82,42 @@ const SETTING_DEFINITIONS = {
   damping: { category: "Floating", label: "damping, per second", min: 0, max: 20, step: 0.1, value: 2.5 },
   avoidRadiusVmin: { category: "Avoiding the pointer", label: "avoids the pointer within (vmin)", min: 0, max: 60, step: 0.5, value: 20 },
   avoidAcceleration: { category: "Avoiding the pointer", label: "push away, at the pointer (vmin per second squared)", min: 0, max: 3000, step: 10, value: 600 },
-  maximumDisplacementVmin: { category: "Avoiding the pointer", label: "moves at most, from its home (vmin)", min: 0, max: 40, step: 0.5, value: 12 },
+  homePull: { category: "Avoiding the pointer", label: "pull home, beyond the floating radius (vmin per second squared at 1 vmin)", min: 0, max: 200, step: 0.5, value: 6 },
+  homePullExponent: { category: "Avoiding the pointer", label: "pull home grows with distance to the power", min: 1, max: 4, step: 0.05, value: 2 },
+  thumbnails: { category: "Thumbnails", label: "thumbnails", type: "choice", options: ["still", "live", "none"], value: "still" },
 };
-const SETTING_CATEGORY_ORDER = ["Shape", "Floating", "Avoiding the pointer"];
+const SETTING_CATEGORY_ORDER = ["Shape", "Floating", "Avoiding the pointer", "Thumbnails"];
 const settingDefaults = () => Object.fromEntries(Object.entries(SETTING_DEFINITIONS).map(([key, definition]) => [key, definition.value]));
 let settings = settingDefaults();
 
 // Progress: how many experiences are unlocked, kept in this browser (localStorage, decided by the human).
-// Format version 1: { version: 1, unlockedCount }. An experience sends "objective-complete" when its
-// objective is done, which unlocks the next one. For playtesting: "?unlock-all" in the address unlocks
-// everything without saving; "?reset-progress" clears everything this site keeps in the browser,
-// the experiences' own objective progress included.
+// Format version 1: { version: 1, unlockedCount, resetCount }. resetCount was added on 2026-11-30; it is
+// missing (counts as 0) in progress stored before that. An experience sends "objective-complete" when
+// its objective is done, which unlocks the next one.
+// Resetting progress (decided by the human, 2026-11-30: a reset number in the address): the site raises
+// resetCount and locks everything again. It never touches the experiences' storage; instead it opens
+// every experience with "progress-reset=<resetCount>" in the address, and an experience that sees a
+// number other than the one it stored last clears its own progress.
+// For playtesting: "?unlock-all" in the address unlocks everything without saving; "?reset-progress"
+// resets progress as the panel's button does.
 const PROGRESS_STORAGE_KEY = "jam-progress";
 const addressOptions = new URLSearchParams(location.search);
-if (addressOptions.has("reset-progress")) { try { localStorage.clear(); } catch {} }
-function loadUnlockedCount() {
-  if (addressOptions.has("unlock-all")) return EXPERIENCES.length;
+function loadProgress() {
   try {
     const stored = JSON.parse(localStorage.getItem(PROGRESS_STORAGE_KEY));
-    if (stored && stored.version === 1) return Math.max(1, Math.min(EXPERIENCES.length, stored.unlockedCount));
+    if (stored && stored.version === 1) return { unlockedCount: Math.max(1, Math.min(EXPERIENCES.length, stored.unlockedCount)), resetCount: stored.resetCount || 0 };
   } catch {}
-  return 1;
+  return { unlockedCount: 1, resetCount: 0 };
 }
-let unlockedCount = loadUnlockedCount();
-function saveUnlockedCount() {
-  if (addressOptions.has("unlock-all")) return;
-  try { localStorage.setItem(PROGRESS_STORAGE_KEY, JSON.stringify({ version: 1, unlockedCount })); } catch {}
+const storedProgress = loadProgress();
+let unlockedCount = addressOptions.has("unlock-all") ? EXPERIENCES.length : storedProgress.unlockedCount;
+let resetCount = storedProgress.resetCount;
+function saveProgress() {
+  try { localStorage.setItem(PROGRESS_STORAGE_KEY, JSON.stringify({ version: 1, unlockedCount, resetCount })); } catch {}
 }
+function saveUnlockedCount() { if (!addressOptions.has("unlock-all")) saveProgress(); }
+function resetProgress() { resetCount++; unlockedCount = 1; saveProgress(); }
+if (addressOptions.has("reset-progress")) resetProgress();
 
 // Each bubble: its button, plus its floating motion (offset from home and velocity, in pixels).
 const bubbles = EXPERIENCES.map((experience, index) => {
@@ -113,18 +129,54 @@ const bubbles = EXPERIENCES.map((experience, index) => {
   const nameLabel = document.createElement("span");
   nameLabel.className = "experience-name";
   nameLabel.textContent = experience.name;
-  element.append(nameLabel);
+  const thumbnail = document.createElement("div");
+  thumbnail.className = "bubble-thumbnail";
+  element.append(thumbnail, nameLabel);
   element.addEventListener("click", () => { if (index < unlockedCount) openExperience(experience, element); });
   document.body.append(element);
-  return { element, offsetX: 0, offsetY: 0, velocityX: 0, velocityY: 0, targetX: 0, targetY: 0, secondsUntilNewTarget: 0 };
+  return { element, thumbnail, offsetX: 0, offsetY: 0, velocityX: 0, velocityY: 0, targetX: 0, targetY: 0, secondsUntilNewTarget: 0 };
 });
 function applyBubbleSize() {
   for (const { element } of bubbles) {
     element.style.width = `${settings.bubbleWidthVmin}vmin`;
     element.style.height = `${settings.bubbleWidthVmin * settings.bubbleHeightShare}vmin`;
   }
+  if (typeof scaleLiveThumbnails === "function") scaleLiveThumbnails();
 }
 applyBubbleSize();
+// Thumbnails (two kinds to compare, decided by the human, 2026-11-30; chosen in the playtesting panel):
+// - still: a picture of the experience, taken by a script and kept in thumbnails/<id>.jpg;
+// - live: the experience itself, running in a small frame scaled down to the bubble. It runs without
+//   input, and its own panel hidden; nothing from it reaches the site (its messages are ignored).
+// Locked bubbles show none. Live frames exist only while unlocked and shown, and are removed otherwise.
+const THUMBNAIL_FRAME_SIZE = { width: 1280, height: 800 };
+function showThumbnails() {
+  bubbles.forEach(({ element, thumbnail }, index) => {
+    const isUnlocked = index < unlockedCount;
+    const kind = isUnlocked ? settings.thumbnails : "none";
+    thumbnail.style.backgroundImage = kind === "still" ? `url("thumbnails/${EXPERIENCES[index].id}.jpg")` : "";
+    const frame = thumbnail.querySelector("iframe");
+    if (kind === "live" && !frame) {
+      const liveFrame = document.createElement("iframe");
+      liveFrame.src = `${EXPERIENCES[index].page}?controls=hidden&loaded=${Date.now()}`;
+      liveFrame.tabIndex = -1; liveFrame.setAttribute("aria-hidden", "true");
+      thumbnail.append(liveFrame);
+    }
+    if (kind !== "live" && frame) frame.remove();
+    thumbnail.classList.toggle("shown", kind !== "none");
+  });
+  scaleLiveThumbnails();
+}
+// A live frame is the experience at 1280 x 800, scaled to cover the oval.
+function scaleLiveThumbnails() {
+  for (const { element, thumbnail } of bubbles) {
+    const frame = thumbnail.querySelector("iframe");
+    if (!frame) continue;
+    const scale = Math.max(element.offsetWidth / THUMBNAIL_FRAME_SIZE.width, element.offsetHeight / THUMBNAIL_FRAME_SIZE.height);
+    frame.style.transform = `translate(-50%, -50%) scale(${scale})`;
+  }
+}
+window.addEventListener("resize", scaleLiveThumbnails);
 // Names show on hover for unlocked experiences and the next one to unlock.
 function showUnlockState() {
   bubbles.forEach(({ element }, index) => {
@@ -134,6 +186,7 @@ function showUnlockState() {
     element.classList.toggle("named", index <= unlockedCount);
     element.setAttribute("aria-label", isUnlocked ? EXPERIENCES[index].name : "Locked");
   });
+  showThumbnails();
 }
 showUnlockState();
 
@@ -141,7 +194,9 @@ showUnlockState();
 // Every frame, each bubble accelerates toward its floating target (a random point within the floating
 // radius of its home, picked again every few seconds), is slowed by damping, and, while the pointer is
 // within the avoiding radius of its center, is pushed straight away from the pointer: hardest at the
-// pointer, nothing at the radius. Its distance from home is capped, so a bubble can be caught.
+// pointer, nothing at the radius. Beyond the floating radius, a pull back home grows with the distance
+// (to a power), so the bubble isn't bounded but can't run far (decided by the human, 2026-11-30; it
+// was a hard cap before).
 // The motion pauses while an experience is open or opening or closing, so the growing and shrinking
 // start and end at the bubble's place.
 let pointerX = null, pointerY = null;
@@ -169,15 +224,14 @@ function updateBubbles(elapsedSeconds) {
         accelerationX += push * directionX; accelerationY += push * directionY;
       }
     }
+    const fromHome = Math.hypot(bubble.offsetX, bubble.offsetY);
+    const beyondFloating = fromHome / vmin - settings.floatRadiusVmin;
+    if (beyondFloating > 0 && fromHome > 0) {
+      const pullHome = settings.homePull * vmin * beyondFloating ** settings.homePullExponent;
+      accelerationX -= pullHome * bubble.offsetX / fromHome; accelerationY -= pullHome * bubble.offsetY / fromHome;
+    }
     bubble.velocityX += accelerationX * elapsedSeconds; bubble.velocityY += accelerationY * elapsedSeconds;
     bubble.offsetX += bubble.velocityX * elapsedSeconds; bubble.offsetY += bubble.velocityY * elapsedSeconds;
-    const maximum = settings.maximumDisplacementVmin * vmin, fromHome = Math.hypot(bubble.offsetX, bubble.offsetY);
-    if (fromHome > maximum) {
-      bubble.offsetX *= maximum / fromHome; bubble.offsetY *= maximum / fromHome;
-      // The part of the velocity pointing further out is dropped at the cap.
-      const outward = (bubble.velocityX * bubble.offsetX + bubble.velocityY * bubble.offsetY) / Math.max(1e-9, maximum);
-      if (outward > 0) { bubble.velocityX -= outward * bubble.offsetX / maximum; bubble.velocityY -= outward * bubble.offsetY / maximum; }
-    }
     bubble.element.style.transform = `translate(-50%, -50%) translate(${bubble.offsetX}px, ${bubble.offsetY}px)`;
   }
 }
@@ -205,7 +259,7 @@ function openExperience(experience, bubbleElement) {
   openedFrame = frame;
   // The experience's own settings panel starts hidden here (Ctrl+K inside the experience shows it).
   // A fresh address every time, so the browser never shows an older cached copy of the experience.
-  frame.src = `${experience.page}?controls=hidden&loaded=${Date.now()}`;
+  frame.src = `${experience.page}?controls=hidden&progress-reset=${resetCount}&loaded=${Date.now()}`;
   frame.title = experience.name;
   frame.allow = "clipboard-write; clipboard-read";
   frameHolder.replaceChildren(frame);
@@ -232,19 +286,11 @@ function closeExperience() {
 
 // ---------- playtesting panel ----------
 // Ctrl+K on the bubbles' page (inside an experience, Ctrl+K is the experience's own).
-// "reset progress" clears everything the site and the experiences keep in this browser, like
-// "?reset-progress"; only the site's unlocks would not be enough, since an experience whose objective is
-// done tells the site again when it loads. "unlock all" saves every bubble as unlocked.
+// "reset progress" resets progress (see above), like "?reset-progress". "unlock all" saves every bubble
+// as unlocked.
 const playtestPanel = document.getElementById("playtest-panel");
-document.getElementById("reset-progress-button").addEventListener("click", () => {
-  try { localStorage.clear(); } catch {}
-  unlockedCount = 1; showUnlockState();
-});
-document.getElementById("unlock-all-button").addEventListener("click", () => {
-  unlockedCount = EXPERIENCES.length;
-  try { localStorage.setItem(PROGRESS_STORAGE_KEY, JSON.stringify({ version: 1, unlockedCount })); } catch {}
-  showUnlockState();
-});
+document.getElementById("reset-progress-button").addEventListener("click", () => { resetProgress(); showUnlockState(); });
+document.getElementById("unlock-all-button").addEventListener("click", () => { unlockedCount = EXPERIENCES.length; saveProgress(); showUnlockState(); });
 // Settings in categories that open and close, as in the experiences' panels; open ones stay open.
 const settingsSliders = document.getElementById("settings-sliders");
 const copyStatus = document.getElementById("copy-status");
@@ -260,6 +306,15 @@ function buildSettingsSliders() {
   }));
   for (const [key, definition] of Object.entries(SETTING_DEFINITIONS)) {
     const row = document.createElement("label"); row.className = "setting";
+    if (definition.type === "choice") {
+      const select = document.createElement("select");
+      for (const option of definition.options) select.add(new Option(option, option));
+      select.value = settings[key];
+      select.addEventListener("change", () => { settings[key] = select.value; select.blur(); showThumbnails(); });
+      row.append(definition.label, select, document.createElement("span"));
+      groups.get(definition.category).append(row);
+      continue;
+    }
     const slider = Object.assign(document.createElement("input"), { type: "range", min: definition.min, max: definition.max, step: definition.step, value: settings[key] });
     const shown = document.createElement("span"); shown.textContent = settings[key];
     slider.addEventListener("input", () => { settings[key] = Number(slider.value); shown.textContent = slider.value; applyBubbleSize(); });
@@ -283,19 +338,20 @@ function showCopyStatus(text) { copyStatus.textContent = text; setTimeout(() => 
 document.getElementById("copy-settings-button").addEventListener("click", async () => {
   showCopyStatus((await copyText(JSON.stringify({ page: "site", settings }, null, 2))) ? "copied" : "copy failed");
 });
-// Unknown keys and values that aren't numbers are ignored.
+// Unknown keys and values of the wrong kind are ignored.
 document.getElementById("paste-settings-button").addEventListener("click", async () => {
   let pasted;
   try { pasted = JSON.parse(await readPastedText()); } catch { pasted = null; }
   const source = pasted && (pasted.settings || pasted);
   let count = 0;
   if (source && typeof source === "object") for (const key of Object.keys(SETTING_DEFINITIONS)) {
-    if (Number.isFinite(source[key])) { settings[key] = source[key]; count++; }
+    const definition = SETTING_DEFINITIONS[key];
+    if (definition.type === "choice" ? definition.options.includes(source[key]) : Number.isFinite(source[key])) { settings[key] = source[key]; count++; }
   }
-  if (count) { buildSettingsSliders(); applyBubbleSize(); }
+  if (count) { buildSettingsSliders(); applyBubbleSize(); showThumbnails(); }
   showCopyStatus(count ? `pasted ${count}` : "nothing to paste");
 });
-document.getElementById("default-settings-button").addEventListener("click", () => { settings = settingDefaults(); buildSettingsSliders(); applyBubbleSize(); });
+document.getElementById("default-settings-button").addEventListener("click", () => { settings = settingDefaults(); buildSettingsSliders(); applyBubbleSize(); showThumbnails(); });
 
 // ---------- keys and messages ----------
 // Esc on the bubbles' page goes back too (inside an experience, the experience sends "exit").

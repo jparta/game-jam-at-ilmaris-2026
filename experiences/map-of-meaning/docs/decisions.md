@@ -47,3 +47,5 @@
 - **2026-11-30 — Word links.** Decided by the human: clicking a word opens its Wiktionary page. The agent opens it in a new tab, at the word's language section.
 - **2026-11-30 — Words in other languages.** The human reported Russian words weren't accepted. The agent made the typed word's language any known language with a section on the page, and dropped marks that page titles leave out.
 - **2026-11-30 — Word editing.** Decided by the human: the shown word can be edited by typing; both editing and the reset button stay.
+- **2026-11-30 — Caladea downloaded.** Approved by the human. Its licence turned out to be the SIL Open Font License (not Apache); the font is served with the page and the licence file is kept next to it.
+- **2026-11-30 — Same size for bigger words, to try.** Asked for by the human: a flag that makes every bigger word the same size.

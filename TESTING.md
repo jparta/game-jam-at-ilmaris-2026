@@ -5,7 +5,7 @@ How the agent tests the site and the experiences.
 ## Running the site locally
 - Start the local server with the "jam-site" configuration in .claude/launch.json (port 5173). The selection page is at http://localhost:5173/site/src/index.html.
 - Add `?unlock-all` to the selection page's address to unlock every square.
-- Add `?reset-progress` to clear all progress kept in the browser (the site's unlocks and each experience's objective progress) before testing the unlock path.
+- Add `?reset-progress` to reset all progress (the site raises its reset number; each experience clears its own progress the next time the site opens it) before testing the unlock path.
 - Ctrl+K on the selection page shows a playtesting panel with "reset progress" and "unlock all" buttons.
 - In the site, each experience's settings panel starts hidden; Ctrl+K inside the experience shows it.
 

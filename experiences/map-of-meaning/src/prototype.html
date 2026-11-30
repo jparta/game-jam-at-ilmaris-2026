@@ -5,6 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Map of Meaning prototype</title>
 <style>
+  /* Caladea Bold, the free stand-in for Cambria (decided by the human), served with the page:
+     fonts/Caladea-Bold.ttf, SIL Open Font License 1.1 (fonts/OFL.txt). */
+  @font-face { font-family: "Caladea"; font-weight: bold; src: url("fonts/Caladea-Bold.ttf") format("truetype"); }
   html, body { margin: 0; height: 100%; overflow: hidden; background: #ffffff; font: 12px system-ui, sans-serif; }
   canvas { display: block; width: 100%; height: 100%; }
   #reset-button {
@@ -81,6 +84,20 @@ function loadObjectiveProgress() {
   return { version: 1, completed: false, words: [] };
 }
 const objectiveProgress = loadObjectiveProgress();
+// Progress reset by the site (decided by the human, 2026-11-30): the site opens this page with
+// "progress-reset=<number>", raised by every reset. The number last seen is kept with the progress
+// (resetCount; missing counts as 0). A different number clears this experience's progress first.
+// Without the number in the address (for example on the playtest page), nothing is reset.
+(function applySiteProgressReset() {
+  const fromAddress = new URLSearchParams(location.search).get("progress-reset");
+  if (fromAddress === null || !Number.isFinite(Number(fromAddress))) return;
+  const siteResetCount = Number(fromAddress);
+  if ((objectiveProgress.resetCount || 0) === siteResetCount) return;
+  try { localStorage.removeItem(OBJECTIVE_STORAGE_KEY); } catch {}
+  for (const key of Object.keys(objectiveProgress)) delete objectiveProgress[key];
+  Object.assign(objectiveProgress, loadObjectiveProgress(), { resetCount: siteResetCount });
+  saveObjectiveProgress();
+})();
 function saveObjectiveProgress() { try { localStorage.setItem(OBJECTIVE_STORAGE_KEY, JSON.stringify(objectiveProgress)); } catch {} }
 // The first time the objective is reached: a momentary gold splash, and the site is told.
 function completeObjective() {
@@ -109,9 +126,11 @@ function recordWordExplored(word) {
   if (!objectiveProgress.words.includes(key)) { objectiveProgress.words.push(key); saveObjectiveProgress(); }
   if (objectiveProgress.words.length >= OBJECTIVE_WORD_COUNT) completeObjective();
 }
-// Cambria is installed with Windows and Microsoft Office; it is not loaded from the web.
-// Where it is missing, Georgia (another serif) is used.
-const WORD_FONT_FAMILY = "Cambria, Georgia, 'Times New Roman', serif";
+// Caladea is served with the page (see the style); it has the same letter widths as Cambria, so
+// Cambria, then Georgia, stand in while it loads or if it fails. Labels measured before it loads keep
+// their widths, which match Caladea's when Cambria is installed.
+const WORD_FONT_FAMILY = "Caladea, Cambria, Georgia, 'Times New Roman', serif";
+document.fonts.load(`bold 16px Caladea`).catch(() => {});
 const wordFont = sizePixels => `bold ${sizePixels}px ${WORD_FONT_FAMILY}`;
 
 // ---------- Wiktionary ----------
@@ -255,7 +274,9 @@ async function englishGlossesOfWord(word, languageCode, followedInflection = fal
   // Definition lines start with "# " (not "#:" examples or "#*" quotations).
   for (const line of section.split("\n")) {
     if (!/^#[^:*]/.test(line)) continue;
-    const withoutLabels = line.replace(/\{\{(lb|lbl|label|q|qualifier|i|gloss|sense|defdate)\|[^}]*\}\}/g, "");
+    // Labels, qualifiers and explanations ("non-gloss definitions", {{n-g|...}}) are not glosses; before
+    // 2026-11-30 the links inside {{n-g}} were read as glosses (光 gave "physically", "perceived").
+    const withoutLabels = line.replace(/\{\{(lb|lbl|label|q|qualifier|i|gloss|sense|defdate|n-g|ngd|non-gloss|non-gloss definition)\|[^}]*\}\}/g, "");
     for (const match of withoutLabels.matchAll(/\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|[^\]]*)?\]\]|\{\{(?:l|m)\|en\|([^|}]+)/g)) {
       const gloss = (match[1] || match[2] || "").trim();
       if (gloss && !gloss.includes(":") && !glosses.includes(gloss)) glosses.push(gloss);
@@ -382,7 +403,12 @@ function updateLabelSizes(elapsedSeconds) {
   const seconds = layoutSettings.languageSizeChangeSeconds.value;
   const approach = seconds > 0 ? 1 - Math.exp(-elapsedSeconds / seconds) : 1;
   for (const node of networkNodesByKey.values()) {
-    const target = node !== rootNode && node.language === biggerLanguage ? layoutSettings.biggerLanguageSizeMultiplier.value : 1;
+    // With "all one size" (a flag to try, asked for by the human, 2026-11-30), every bigger word gets the
+    // size of a first-ring word times the multiplier, whatever its depth.
+    const biggerMultiplier = layoutSettings.biggerWordsSameSize.value
+      ? fontSizeForDepth(1) * layoutSettings.biggerLanguageSizeMultiplier.value / fontSizeForDepth(node.depth)
+      : layoutSettings.biggerLanguageSizeMultiplier.value;
+    const target = node !== rootNode && node.language === biggerLanguage ? biggerMultiplier : 1;
     node.sizeMultiplier += (target - node.sizeMultiplier) * approach;
     setLabelBox(node);
   }
@@ -560,6 +586,7 @@ const MAXIMUM_VELOCITY_CHANGE_PER_FRAME = 60;
 const LAYOUT_METHODS = ["current", "ForceAtlas2", "LinLog", "stress", "own"];
 const LAYOUT_SETTINGS_DEFINITIONS = {
   biggerLanguageSizeMultiplier: { category: "Languages and sizes", label: "bigger language's size x", min: 1, max: 3, step: 0.05, value: 1.8 },
+  biggerWordsSameSize: { category: "Languages and sizes", label: "bigger words all one size (the first ring's size x the multiplier)", type: "boolean", value: false },
   languageSizeChangeSeconds: { category: "Languages and sizes", label: "size change seconds", min: 0, max: 2, step: 0.05, value: 0.3 },
   layoutMethod: { category: "Layout", label: "layout method", type: "choice", options: LAYOUT_METHODS, value: "current" },
   forceAtlasAttraction: { category: "Layout", label: "ForceAtlas2: line pull ka", min: 0.001, max: 0.1, step: 0.001, value: 0.02 },

@@ -72,3 +72,5 @@ Checked in the browser on 2026-11-30: keys, cuts, samples and the silver-then-go
 Recording counter (2026-11-30): the panel shows "games recorded: N (this one included)" next to the copy button.
 
 Angles in degrees (2026-11-30): the turn rates are in degrees per second (player 57.3, computer 143.2, the same as the old 1 and 2.5 radians per second), the slowing angle in degrees (14.3, was 0.25 radians), and random steering starts after turning one way by 360 degrees (was 1 round). The keys changed: playerTurnRateDegreesPerSecond, computerTurnRateDegreesPerSecond, computerSlowsWithinDegreesOfCourse, computerRandomSteeringAfterDegrees. Pasted settings with the old keys are converted. Earlier entries in these docs use the old names. Checked: 60 s of play with 5 computer snakes ran without errors, and mutation works on the new keys.
+
+Progress reset number from the site (2026-11-30): see site/docs/technical.md. Snake's stored objective progress keeps the last number as resetCount.

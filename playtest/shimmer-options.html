@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shimmer options</title>
+<!-- Playtest page only: shimmer options for the selection screen's ovals, side by side, for the human
+     to choose from (asked for on 2026-11-30). Not part of the site. Each oval is the site's size and
+     colors: grey (unlocked) and blue (locked). -->
+<style>
+  html, body { margin: 0; background: #ffffff; font: 14px system-ui, sans-serif; color: #333; }
+  main { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 32px 16px; padding: 24px; }
+  section { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+  .pair { display: flex; gap: 18px; }
+  h2 { font-size: 15px; margin: 0; }
+  p { margin: 0; max-width: 250px; text-align: center; font-size: 12px; color: #666; }
+  .oval { position: relative; width: 128px; height: 118px; border-radius: 50%; background: #d9d9d9; overflow: hidden; }
+  .oval.locked { background: #9fb8e6; }
+  .oval::after, .oval .layer { content: ""; position: absolute; inset: 0; border-radius: 50%; pointer-events: none; }
+
+  /* 1. Sheen sweep: a soft diagonal band of light slides across now and then. */
+  .sheen::after {
+    background: linear-gradient(115deg, transparent 35%, rgba(255,255,255,0.55) 50%, transparent 65%);
+    background-size: 250% 100%; animation: sheen 4.5s ease-in-out infinite;
+  }
+  @keyframes sheen { 0%, 55% { background-position: 130% 0; } 100% { background-position: -30% 0; } }
+
+  /* 2. Wandering glint: a soft round highlight drifts slowly inside the oval. */
+  .glint::after {
+    background: radial-gradient(circle at var(--x) var(--y), rgba(255,255,255,0.6), transparent 35%);
+    animation: glint 9s ease-in-out infinite alternate;
+  }
+  @property --x { syntax: "<percentage>"; inherits: false; initial-value: 30%; }
+  @property --y { syntax: "<percentage>"; inherits: false; initial-value: 30%; }
+  @keyframes glint { 0% { --x: 28%; --y: 30%; } 33% { --x: 65%; --y: 38%; } 66% { --x: 45%; --y: 68%; } 100% { --x: 32%; --y: 52%; } }
+
+  /* 3. Iridescence: a faint rainbow film turning slowly, like a soap bubble. */
+  .iridescent::after {
+    background: conic-gradient(from var(--angle), rgba(255,120,120,0.18), rgba(255,220,120,0.18), rgba(120,255,170,0.18), rgba(120,180,255,0.18), rgba(220,120,255,0.18), rgba(255,120,120,0.18));
+    mix-blend-mode: overlay; animation: turn 12s linear infinite;
+  }
+  @property --angle { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+  @keyframes turn { to { --angle: 360deg; } }
+
+  /* 4. Sparkles: a few tiny points twinkle at different times. */
+  .sparkle i { position: absolute; width: 4px; height: 4px; border-radius: 50%; background: #ffffff; opacity: 0; animation: twinkle 3.2s ease-in-out infinite; }
+  @keyframes twinkle { 0%, 70%, 100% { opacity: 0; transform: scale(0.4); } 80% { opacity: 0.95; transform: scale(1.2); } }
+
+  /* 5. Breathing: the whole oval brightens and dims very slightly. */
+  .breathe { animation: breathe 5s ease-in-out infinite; }
+  @keyframes breathe { 0%, 100% { filter: brightness(1); } 50% { filter: brightness(1.12); } }
+
+  /* 6. Rim light: a highlight travels around the edge. */
+  .rim::after {
+    background: conic-gradient(from var(--angle), transparent 0deg, rgba(255,255,255,0.85) 25deg, transparent 60deg, transparent 360deg);
+    -webkit-mask: radial-gradient(closest-side, transparent 82%, #000 92%); mask: radial-gradient(closest-side, transparent 82%, #000 92%);
+    animation: turn 6s linear infinite;
+  }
+
+  /* 7. Ripple: a faint ring of light spreads from the middle now and then. */
+  .ripple::after { background: radial-gradient(closest-side, transparent var(--r), rgba(255,255,255,0.5) calc(var(--r) + 4%), transparent calc(var(--r) + 12%)); animation: ripple 5s ease-out infinite; }
+  @property --r { syntax: "<percentage>"; inherits: false; initial-value: 0%; }
+  @keyframes ripple { 0% { --r: 0%; opacity: 1; } 60% { --r: 95%; opacity: 0; } 100% { --r: 95%; opacity: 0; } }
+</style>
+</head>
+<body>
+<main>
+  <section><h2>1. Sheen sweep</h2><div class="pair"><div class="oval sheen"></div><div class="oval locked sheen"></div></div><p>A soft diagonal band of light slides across now and then.</p></section>
+  <section><h2>2. Wandering glint</h2><div class="pair"><div class="oval glint"></div><div class="oval locked glint"></div></div><p>A soft round highlight drifts slowly inside.</p></section>
+  <section><h2>3. Iridescence</h2><div class="pair"><div class="oval iridescent"></div><div class="oval locked iridescent"></div></div><p>A faint rainbow film turns slowly, like a soap bubble.</p></section>
+  <section><h2>4. Sparkles</h2><div class="pair"><div class="oval sparkle"></div><div class="oval locked sparkle"></div></div><p>A few tiny points twinkle at different times.</p></section>
+  <section><h2>5. Breathing</h2><div class="pair"><div class="oval breathe"></div><div class="oval locked breathe"></div></div><p>The whole oval brightens and dims very slightly.</p></section>
+  <section><h2>6. Rim light</h2><div class="pair"><div class="oval rim"></div><div class="oval locked rim"></div></div><p>A highlight travels around the edge.</p></section>
+  <section><h2>7. Ripple</h2><div class="pair"><div class="oval ripple"></div><div class="oval locked ripple"></div></div><p>A faint ring of light spreads from the middle now and then.</p></section>
+</main>
+<script>
+// Sparkles: six points per oval at random places inside the ellipse, each with its own delay.
+for (const oval of document.querySelectorAll(".sparkle")) {
+  for (let index = 0; index < 6; index++) {
+    const angle = Math.random() * 2 * Math.PI, radius = Math.sqrt(Math.random()) * 0.4;
+    const point = document.createElement("i");
+    point.style.left = `${50 + Math.cos(angle) * radius * 100}%`;
+    point.style.top = `${50 + Math.sin(angle) * radius * 100}%`;
+    point.style.animationDelay = `${(Math.random() * 3.2).toFixed(2)}s`;
+    oval.append(point);
+  }
+}
+</script>
+</body>
+</html>

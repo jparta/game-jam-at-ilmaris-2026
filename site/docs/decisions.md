@@ -36,3 +36,7 @@
 - **2026-11-30 — Playtesting panel.** Decided by the human: the squares' page has its own panel, opened with Ctrl+K like the experiences' panels, with buttons for resetting progress and unlocking everything. `?reset-progress` stays, for example for giving someone a link that clears their progress.
 - **2026-11-30 — Splash and repeated messages.** Agreed by the human: each splash happens once ever; an experience telling the site again on every load is harmless.
 - **2026-11-30 — Floating ovals with chasing.** Decided by the human, reversing "no chasing" above: the squares become ovals, very slightly squished vertically; each has a home base, floats around it, and avoids the mouse. The agent built the motion (see technical.md) with settings in the playtesting panel.
+- **2026-11-30 — Progress reset number.** Decided by the human: the reset number in the address (Q&A option B), after considering a one-time flag.
+- **2026-11-30 — No cap on floating.** Decided by the human: a bubble's distance from home isn't bounded; the pull home grows with the distance.
+- **2026-11-30 — Thumbnails, two kinds to compare.** Decided by the human: still pictures from a script and live thumbnails, both built to compare.
+- **2026-11-30 — Shimmer options.** Asked for by the human: options for a shimmer on the ovals. The agent made playtest/shimmer-options.html with seven (sheen sweep, wandering glint, iridescence, sparkles, breathing, rim light, ripple); none is on the site yet.

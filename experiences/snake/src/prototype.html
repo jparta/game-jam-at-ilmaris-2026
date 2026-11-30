@@ -79,6 +79,20 @@ function loadObjectiveProgress() {
   return { version: 1, completed: false };
 }
 const objectiveProgress = loadObjectiveProgress();
+// Progress reset by the site (decided by the human, 2026-11-30): the site opens this page with
+// "progress-reset=<number>", raised by every reset. The number last seen is kept with the progress
+// (resetCount; missing counts as 0). A different number clears this experience's progress first.
+// Without the number in the address (for example on the playtest page), nothing is reset.
+(function applySiteProgressReset() {
+  const fromAddress = new URLSearchParams(location.search).get("progress-reset");
+  if (fromAddress === null || !Number.isFinite(Number(fromAddress))) return;
+  const siteResetCount = Number(fromAddress);
+  if ((objectiveProgress.resetCount || 0) === siteResetCount) return;
+  try { localStorage.removeItem(OBJECTIVE_STORAGE_KEY); } catch {}
+  for (const key of Object.keys(objectiveProgress)) delete objectiveProgress[key];
+  Object.assign(objectiveProgress, loadObjectiveProgress(), { resetCount: siteResetCount });
+  saveObjectiveProgress();
+})();
 function saveObjectiveProgress() { try { localStorage.setItem(OBJECTIVE_STORAGE_KEY, JSON.stringify(objectiveProgress)); } catch {} }
 // The first time the objective is reached: a momentary gold splash, and the site is told.
 function completeObjective() {

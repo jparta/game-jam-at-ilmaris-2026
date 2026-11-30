@@ -108,3 +108,10 @@ Earlier check (same day, before the methods replaced each other): with a made-up
 - Clicking a word (press and release with less than 5 px of movement in between, so not a drag) opens `https://en.wiktionary.org/wiki/<page title>#<language name>` in a new tab.
 
 Word editing (2026-11-30): while a network is shown, a typed character or Backspace takes its word back to typing (the network goes, the word stays, back at the typing position) and applies the key; Enter looks the edited word up. The reset button stays, for starting from an empty word. Before, typing a character started a new word from that character. Checked: "light", Backspace, "s" gave "lighs".
+
+## Changes on 2026-11-30 (latest)
+
+- Font: Caladea Bold is served with the page from src/fonts/Caladea-Bold.ttf (84 KB), downloaded from the Google Fonts repository (github.com/google/fonts, ofl/caladea), with its licence, the SIL Open Font License 1.1, in src/fonts/OFL.txt. The licence allows serving it with the site, as long as the licence file goes with it; it can't be sold on its own, and a modified version can't use the name Caladea. Font stack: Caladea, Cambria, Georgia. Caladea has Cambria's letter widths, so labels measured before it loads keep fitting.
+- Glosses: links inside "non-gloss definitions" ({{n-g|...}}, {{ngd|...}}, {{non-gloss|...}}) are no longer read as glosses. 光 now gives light, beam, illumination (before: physically, perceived, light).
+- "bigger words all one size" (a flag, off by default): every bigger word gets the first ring's font size times the multiplier, whatever its depth. Checked: a depth-1 and a depth-3 bigger word were both 54 px with the flag, 54 and 39.6 px without.
+- Progress reset number from the site: see site/docs/technical.md.

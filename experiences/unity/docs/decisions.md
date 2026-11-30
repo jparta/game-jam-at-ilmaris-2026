@@ -54,3 +54,4 @@
 - **2026-11-30 — Leaving.** Decided by the human: leaving means the leaders are no longer afraid of the edges, not that they are drawn to one.
 - **2026-11-30 — Restart scenario button.** Asked for by the human.
 - **2026-11-30 — Angles in degrees.** Decided by the human: angle settings use one unit; the agent chose degrees everywhere (Unity's heading change was a share of a full turn).
+- **2026-11-30 — Leaders attract and avoid each other.** Decided by the human: instead of fixed places, the leaders are attracted to each other and avoid each other; the avoidance strength grows and is thresholded for leaving. The agent chose the forms of the pull and push (see technical.md) and translated the pasted separation values.
