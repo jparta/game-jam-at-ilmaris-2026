@@ -112,3 +112,20 @@ Caution: identical batches of 300 games differed by about ±5 points in the back
 Runner fix: a call that doesn't answer within 2 minutes goes back in the queue and its worker restarts Chrome (a run had hung on its last call); the runner always prints a final "done" line.
 
 Presets (2026-11-30): the settings panel has a "preset" menu with the six rows of the grid above. Choosing one sets the starving length and the computer turn rate and keeps every other setting. The menu shows the preset that matches the current values ("(none matches)" otherwise) and follows the sliders, defaults and paste. The computer turn rate slider now starts at 10 (it started at 30, below the presets' 25). Checked headlessly: choosing "starving 25, computer turn 25" set both values and kept the speed gain at 75; moving the turn slider showed "(none matches)"; defaults showed the defaults' preset.
+
+### Computer snakes' competence (2026-11-30, later)
+
+The human found computer snakes at "starving 25, computer turn 25" dumb: they miss a lot of food, and a lone one doesn't grow, so it never cuts itself and never makes a mutated child. The trials now also count computer snakes' food per minute alive, their self-cuts per minute (each makes a mutated child), and seconds per game with exactly one computer snake. 300 games per skill:
+
+| settings | back to zero by skill 0.5 / 0.625 / 0.75 / 0.875 / 1.0 (%) | survival by skill (s) | computer food per minute | computer self-cuts per minute | seconds with one computer snake |
+|---|---|---|---|---|---|
+| starve 15, turn 50 (now) | 2 / 13 / 17 / 11 / 7 | 50 53 51 69 65 | 27.1 | 3.6 | 3.3 |
+| starve 25, turn 25 | 3 / 28 / 55 / 57 / 55 | 60 69 104 135 128 | 13.9 | 1.9 | 18.8 |
+| starve 30, turn 35 | 1 / 36 / 39 / 44 / 47 | 41 110 93 117 111 | 19.8 | 2.3 | 12.6 |
+| starve 30 | 1 / 27 / 28 / 24 / 25 | 42 102 72 88 76 | 30.2 | 4.2 | 5.8 |
+| starve 30, slowing within 20 | 2 / 20 / 35 / 42 / 39 | 56 59 62 96 89 | 11.8 | 4.2 | 5.0 |
+| starve 30, tapping max 3 | 3 / 22 / 36 / 48 / 48 | 51 79 80 130 116 | 17.6 | 1.9 | 16.6 |
+| starve 30, aiming offset 30 | 0 / 22 / 34 / 37 / 28 | 47 67 62 92 76 | 22.6 | 4.2 | 5.0 |
+| starve 30, tapping distance 125 | 4 / 19 / 35 / 45 / 38 | 56 64 75 109 95 | 20.8 | 2.3 | 12.5 |
+
+Correction to the grid above: a mutated value is clamped to its slider's range, and the computer turn rate slider started at 30 until the presets were added, so in the grid runs the children of computer snakes at turn rate 25 turned at 30 or more. With the slider starting at 10, "starving 25, computer turn 25" gives 55% at skill 0.75 instead of 32%. The rows with turn rate 35 or 50 were not affected.

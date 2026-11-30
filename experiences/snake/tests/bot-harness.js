@@ -15,6 +15,12 @@
 // follows the simulation.
 (() => {
   let simulatedMilliseconds = 0;
+  // How well the computer snakes do (added 2026-11-30): food they eat, and how often one cuts itself
+  // (its new piece is a mutated child). Counted by wrapping the game's own functions.
+  let computerFoodEaten = 0, computerSelfCuts = 0;
+  const originalEatFood = eatFood, originalSplitSnakeAt = splitSnakeAt;
+  eatFood = snake => { const before = foods.length; originalEatFood(snake); if (snake.controlledBy === "computer") computerFoodEaten += before - foods.length; };
+  splitSnakeAt = (snake, hitIndex, cutter) => { if (snake === cutter && snake.controlledBy === "computer") computerSelfCuts++; originalSplitSnakeAt(snake, hitIndex, cutter); };
   performance.now = () => simulatedMilliseconds;
   window.requestAnimationFrame = () => 0;
   const lerp = (low, high, share) => low + (high - low) * share;
@@ -123,6 +129,8 @@
     for (const input of Object.values(playerTurnInput)) { input.held = false; input.tapTimesSeconds = []; input.releasedAtSeconds = -Infinity; }
     restartSession();
     const bot = makeBot(skill);
+    computerFoodEaten = 0; computerSelfCuts = 0;
+    let computerSnakeSeconds = 0, loneComputerSeconds = 0;
     let firstComputerSeconds = null, zeroAgainSeconds = null, playerSelfCuts = 0, playerCutByComputer = 0, computerCutByPlayer = 0, maximumComputers = 0, foodEaten = 0;
     const steps = Math.round(secondsLimit / timeStepSeconds);
     let step = 0;
@@ -137,6 +145,8 @@
       update(timeStepSeconds);
       const computers = snakes.filter(snake => snake.controlledBy === "computer" && snake.deadForSeconds === null).length;
       maximumComputers = Math.max(maximumComputers, computers);
+      computerSnakeSeconds += computers * timeStepSeconds;
+      if (computers === 1) loneComputerSeconds += timeStepSeconds;
       if (computers > 0 && firstComputerSeconds === null) firstComputerSeconds = sessionSeconds;
       if (zeroAgainSeconds === null && firstComputerSeconds !== null && computers === 0 && playerSnake()) zeroAgainSeconds = sessionSeconds;
     }
@@ -149,7 +159,7 @@
     if (bot.heldKey) press(bot.heldKey, false);
     const survivedSeconds = Math.min(secondsLimit, step * timeStepSeconds);
     const player = playerSnake();
-    return { survivedSeconds, alive: !!player, firstComputerSeconds, zeroAgainSeconds, playerSelfCuts, playerCutByComputer, computerCutByPlayer, maximumComputers, foodEaten };
+    return { survivedSeconds, alive: !!player, firstComputerSeconds, zeroAgainSeconds, playerSelfCuts, playerCutByComputer, computerCutByPlayer, maximumComputers, foodEaten, computerFoodEaten, computerSelfCuts, computerSnakeSeconds, loneComputerSeconds };
   };
   return "bot ready";
 })();
