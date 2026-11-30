@@ -14,6 +14,12 @@ The objectives:
 - Unity: discover min(3, number of scenarios) scenarios, not necessarily in one game.
 - Vantage has no objective.
 
+The objectives are secret: nothing tells the exper what they are.
+
+When an objective is completed, the experience gets a momentary splash of gold color: in Snake on the snake, in Map of Meaning on the word, and in Unity on the dots.
+
+When the exper comes back to the selection screen after completing an objective, the next square's color changes along a simple curve, and its thumbnail fades in.
+
 An experience's name appears on hover in the experience selection UI. The name appears only on the experiences you've unlocked, and on the experience that is the next one to unlock.
 
 ## Reset
