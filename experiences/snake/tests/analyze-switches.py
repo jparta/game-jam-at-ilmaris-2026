@@ -95,3 +95,15 @@ for skill in sorted(by_skill):
     print("  pairs found: " + ("none" if not pairs else ""))
     for i, e in sorted(pairs, key=lambda x: -abs(x[1][3])):
         print(f"    {e[2]:45s} {e[1]:22s} {e[3]:+5.1f} points beyond the two alone (p {e[4]:.0e})")
+
+# Optional: "python analyze-switches.py results.jsonl 0 0.01 a+b c+d" also prints, for each pair named, the
+# share of games reaching each step in the four groups (neither, a only, b only, both), per skill.
+for pair in sys.argv[4:]:
+    a, b = pair.split("+")
+    print(f"\n{a} + {b}: shares by group (neither / {a} only / {b} only / both)")
+    for skill, games in sorted(by_skill.items()):
+        groups = [[g for g in games if (g["switches"][a], g["switches"][b]) == cell] for cell in ((0, 0), (1, 0), (0, 1), (1, 1))]
+        line = f"  skill {skill}:"
+        for measure, reached in MEASURES.items():
+            line += f"  {measure} " + " / ".join(f"{100 * sum(map(reached, group)) / max(1, len(group)):.1f}" for group in groups)
+        print(line)
