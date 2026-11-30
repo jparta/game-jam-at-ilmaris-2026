@@ -45,7 +45,9 @@
   let computerFoodEaten = 0, computerSelfCuts = 0, loneComputerSelfCuts = 0;
   const originalEatFood = eatFood, originalSplitSnakeAt = splitSnakeAt;
   eatFood = snake => { const before = foods.length; originalEatFood(snake); if (snake.controlledBy === "computer") computerFoodEaten += before - foods.length; };
+  let firstSelfCutLength = null;
   splitSnakeAt = (snake, hitIndex, cutter) => {
+    if (snake === cutter && snake.controlledBy === "player" && firstSelfCutLength === null) firstSelfCutLength = snake.bodyPoints.length;
     if (snake === cutter && snake.controlledBy === "computer") {
       computerSelfCuts++;
       if (snakes.filter(other => other.controlledBy === "computer" && other.deadForSeconds === null).length === 1) loneComputerSelfCuts++;
@@ -75,7 +77,7 @@
       lengthCapLow: false, finishNearHead: false, threatSeconds: 0.6, middleScale: 1, wrapThreats: false,
       retreatWhenCrowded: false, cutNearTail: false, shedWhenEmptyAbove: Infinity,
       capLower25: false, capLower50: false, capOffset: 0, capOnlyWithComputers: false, huntFromBehind: false, huntLongest: false,
-      turnCostScale: 1, huntWhenLong: false,
+      turnCostScale: 1, huntWhenLong: false, capOnlyBeforeComputers: false, shedAtCap: false,
       secondsUntilDecision: 0, direction: 0, tapping: false,
       heldKey: null, secondsUntilRelease: 0, secondsUntilNextTap: 0, aimError: 0,
     };
@@ -174,6 +176,10 @@
     huntLongest: [{ huntLongest: false }, { huntLongest: true }], // hunts the longest computer snake
     turnAverse: [{ turnCostScale: 1 }, { turnCostScale: 3 }], // prefers targets ahead: turning counts 3 x in a target's cost
     huntWhenLong: [{ huntWhenLong: false }, { huntWhenLong: true }], // hunts only when longer than 150 body points
+    // Round 4 (2026-12-01 night), from round 3's results:
+    capOnlyBeforeComputers: [{ capOnlyBeforeComputers: false }, { capOnlyBeforeComputers: true }], // with lengthControl: the cap applies only while no computer snakes are on the board
+    shedAtCap: [{ shedAtCap: false }, { shedAtCap: true }], // with lengthControl: above the cap with no computer snakes, curls to cut itself instead of heading for the middle
+    shedWhenEmpty120: [{}, { shedWhenEmptyAbove: 120 }], // with no computer snakes and longer than 120: curls to cut itself
   };
 
   function decide(bot, player) {
@@ -251,7 +257,9 @@
     }
     // Length control: no eating above the cap; goes for computer snakes (lengthCapHunts) or the middle.
     const cap = bot.lengthCap * (bot.lengthCapLow ? 0.75 : 1) - bot.capOffset - (bot.capLower25 ? 25 : 0) - (bot.capLower50 ? 50 : 0);
-    if (!targets.length && player.bodyPoints.length > cap && (!bot.capOnlyWithComputers || computers.length)) {
+    const capApplies = (!bot.capOnlyWithComputers || computers.length) && (!bot.capOnlyBeforeComputers || !computers.length);
+    if (!targets.length && player.bodyPoints.length > cap && capApplies && bot.shedAtCap && !computers.length) { bot.direction = 1; bot.tapping = true; return; }
+    if (!targets.length && player.bodyPoints.length > cap && capApplies) {
       if (bot.lengthCapHunts) for (const snake of computers) targets.push(snake.bodyPoints[Math.floor(snake.bodyPoints.length / 2)]);
       if (!targets.length) targets.push(middleOfScreen);
     }
@@ -354,7 +362,7 @@
       if (switchNames) for (const name of Object.keys(switches)) if (!switchNames.includes(name)) delete switches[name]; // only the varied ones are reported
       Object.assign(bot, botOverrides); // explicit overrides win over the switches
     }
-    computerFoodEaten = 0; computerSelfCuts = 0; loneComputerSelfCuts = 0;
+    computerFoodEaten = 0; computerSelfCuts = 0; loneComputerSelfCuts = 0; firstSelfCutLength = null;
     let computerSnakeSeconds = 0, loneComputerSeconds = 0, maximumPlayerLength = 0, lengthWithComputersSum = 0, secondsWithComputers = 0;
     let firstComputerSeconds = null, zeroAgainSeconds = null, playerSelfCuts = 0, playerCutByComputer = 0, computerCutByPlayer = 0, maximumComputers = 0, foodEaten = 0;
     const steps = Math.round(secondsLimit / timeStepSeconds);
@@ -391,7 +399,7 @@
     const diedAt = events.find(([, kind]) => kind === "player-died");
     const cutAtDeath = diedAt && events.find(([seconds, kind]) => (kind === "player-cut-by-computer" || kind === "player-cut-self") && Math.abs(seconds - diedAt[0]) < 0.01);
     const deathCause = player ? "alive" : cutAtDeath ? cutAtDeath[1] : "starved";
-    return { deathCause, survivedSeconds, alive: !!player, firstComputerSeconds, zeroAgainSeconds, playerSelfCuts, playerCutByComputer, computerCutByPlayer, maximumComputers, foodEaten, computerFoodEaten, computerSelfCuts, computerSnakeSeconds, loneComputerSeconds, loneComputerSelfCuts, maximumPlayerLength, meanLengthWithComputers: secondsWithComputers ? lengthWithComputersSum / secondsWithComputers : null, switches };
+    return { deathCause, survivedSeconds, alive: !!player, firstComputerSeconds, zeroAgainSeconds, playerSelfCuts, playerCutByComputer, computerCutByPlayer, maximumComputers, foodEaten, computerFoodEaten, computerSelfCuts, computerSnakeSeconds, loneComputerSeconds, loneComputerSelfCuts, maximumPlayerLength, meanLengthWithComputers: secondsWithComputers ? lengthWithComputersSum / secondsWithComputers : null, firstSelfCutLength, switches };
   };
   return "bot ready";
 })();
