@@ -76,3 +76,10 @@ Edges, every scenario: the turn away from edges (headingTurnedAwayFromEdges) now
 Timing random walk (one leader and two followers): before every move, the seconds between moves (0.25 to 0.75) and the seconds a move takes (0.4 to 1.0) each step up or down, at even odds, by 10% of their range, clipped to the range; they start at random within it. Since a move can take longer than the time between moves, several dots can move at once; a dot that gets a new move while still moving starts it from where it is (before, every running move snapped to its end when the next one started). The other scenarios keep a fixed move time of 0.8 s, never longer than the time between moves.
 
 Input: the left and right arrows step through the easing curves (the left click no longer does); the scroll no longer changes the move time.
+
+## Changes on 2026-11-30 (latest)
+
+- One leader and two followers: the human's pasted settings are the defaults (followers close 0.2 to 0.3 of the distance; push within 0.075).
+- Leaving: when the separation reaches the exit threshold, the pair keeps moving as a pair along its heading, with its random heading changes, but no longer turns away from edges and no longer needs its places on screen, so it wanders off wherever its heading takes it. Before, both leaders headed straight for the edge nearest the point between them. In a test with the defaults (20 runs), both leaders were off screen after 45 to 209 moves (median about 75).
+- "restart scenario" in the panel restarts the current scenario (the reset button picks a different one).
+- Angles in degrees: "leader heading change" is now ± degrees (leaderHeadingChangeDegrees; 0.1 of a turn = 36°). Pasted settings with the old share-of-a-turn key are converted.

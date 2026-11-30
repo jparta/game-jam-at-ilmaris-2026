@@ -51,3 +51,6 @@
 - **2026-11-30 — Leaders afraid of edges in every scenario.** Decided by the human: the one leader draws away from the edges more and jumps when cornered; the ducks' leader is more afraid of the edges too. The agent applied the same edge turn and a corner jump to every leader, with per-scenario sliders (untuned starting values).
 - **2026-11-30 — Easing on the arrows, no move time on the scroll.** Decided by the human: the left and right arrows change the easing curve (it's categorical); the move time is no longer on the scroll.
 - **2026-11-30 — Wandering timing.** Decided by the human: with one leader and two followers, the move time (0.4 to 1.0 s) and the time between moves (0.25 to 0.75 s) do a random walk, stepping 10% of the range up or down on every move, clipped. The agent let moves overlap, since a move can now outlast the time between moves.
+- **2026-11-30 — Leaving.** Decided by the human: leaving means the leaders are no longer afraid of the edges, not that they are drawn to one.
+- **2026-11-30 — Restart scenario button.** Asked for by the human.
+- **2026-11-30 — Angles in degrees.** Decided by the human: angle settings use one unit; the agent chose degrees everywhere (Unity's heading change was a share of a full turn).

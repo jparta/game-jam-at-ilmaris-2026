@@ -2,7 +2,7 @@
 
 ## Selection page
 
-site/src/index.html is one plain page with no build step. The squares are buttons placed at fixed fractions of the screen (SQUARE_POSITIONS), in path order (EXPERIENCES). Opening an experience puts its page in an iframe inside a holder that grows from the square to fill the screen (0.6 s), and shrinks back on closing.
+site/src/index.html is one plain page with no build step. The experiences are picked from bubbles: buttons shaped as slightly vertically squished ovals (until 2026-11-30, squares), whose homes are fixed fractions of the screen (BUBBLE_HOMES), in path order (EXPERIENCES). Opening an experience puts its page in an iframe inside a holder that grows from the bubble to fill the screen (0.6 s), its corners going from the oval's to square, and shrinks back on closing.
 
 ## Boundary between the site and an experience (2026-11-30)
 
@@ -31,3 +31,13 @@ Playtesting panel (2026-11-30): Ctrl+K on the squares' page shows or hides a sma
 Unlock timing (2026-11-30): the newly unlocked square's color change takes 1.6 s (was 0.8 s; the human asked for twice as slow). The experiences' splash now comes on over 0.6 s with a smoothstep curve before the 1.5 s fade back (it used to start at full color at once); each experience has its own copy of this code.
 
 Unlock timing, later the same day: 2.4 s (1.5 times the 1.6 s, asked for by the human). Reset buttons in all experiences fade out over 1.5 s (half of before) and still fade in over 3 s.
+
+## Floating bubbles (2026-11-30)
+
+Each bubble's home is set with left and top; its floating offset from home with a CSS transform, updated every animation frame. Every frame, a bubble accelerates toward its floating target (a random point, evenly spread over the disc of the floating radius around home, picked again every "floating target" seconds ± half) with a spring, is slowed by damping, and, while the pointer is within the avoiding radius of its center, is pushed straight away from the pointer: the full push at the pointer, none at the radius. Its distance from home is capped at "moves at most", and the outward part of its velocity is dropped at the cap, so it can be caught. Lengths are in vmin (1% of the screen's shorter side). The motion pauses from the moment an experience opens until it has shrunk back, so the growing and shrinking start and end at the bubble.
+
+Settings are in the playtesting panel (Ctrl+K), in categories, with copy, paste and defaults; they reset on reload. Starting values (the agent's, untuned): width 16 vmin, height 0.92 of the width, floating radius 2 vmin, new target every 2.5 s, spring 3 per s², damping 2.5 per s, avoiding radius 20 vmin, push 600 vmin per s², at most 12 vmin from home.
+
+Checked on 2026-11-30 at 1280 x 800: a bubble is 128 x 118 px; floating alone it stayed within 2.1 vmin of home over 10 s; with the pointer 30 px from its center it reached the 12 vmin cap within half a second and stayed there while the pointer stayed; after the pointer left it settled back within about 1 vmin in 2 s; motion paused while an experience was open and resumed after closing.
+
+Thumbnails: not built; the way to make them is a question to the human.

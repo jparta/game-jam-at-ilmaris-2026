@@ -106,3 +106,5 @@ Earlier check (same day, before the methods replaced each other): with a made-up
 - Known: Japanese glosses can pick up words from inside a definition's explanation (光 gave "physically", "perceived" before "light").
 - Reset button: fades in once the network is complete to the current depth (no word within the depth waiting to appear, and every visible word above the depth limit has its neighbours). Checked with "light" at depth 4: it appeared after 9.4 s with 80 words.
 - Clicking a word (press and release with less than 5 px of movement in between, so not a drag) opens `https://en.wiktionary.org/wiki/<page title>#<language name>` in a new tab.
+
+Word editing (2026-11-30): while a network is shown, a typed character or Backspace takes its word back to typing (the network goes, the word stays, back at the typing position) and applies the key; Enter looks the edited word up. The reset button stays, for starting from an empty word. Before, typing a character started a new word from that character. Checked: "light", Backspace, "s" gave "lighs".

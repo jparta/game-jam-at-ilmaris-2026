@@ -6,39 +6,49 @@
 <title>Experiences</title>
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; background: #ffffff; font: 14px system-ui, sans-serif; }
-  .experience-square {
-    position: absolute; width: 16vmin; height: 16vmin; transform: translate(-50%, -50%);
+  /* An experience's bubble: a slightly vertically squished oval (decided by the human, 2026-11-30).
+     Its home is set with left and top; its floating offset with the transform. */
+  .experience-bubble {
+    position: absolute; transform: translate(-50%, -50%); border-radius: 50%;
     background: #d9d9d9; border: 0; padding: 0; cursor: pointer;
   }
-  /* A square that unlocks while the exper is away changes color along a simple curve. */
-  .experience-square { transition: background-color 2.4s ease-in-out; }
-  .experience-square.locked { background: #9fb8e6; cursor: default; }
+  /* A bubble that unlocks while the exper is away changes color along a simple curve. */
+  .experience-bubble { transition: background-color 2.4s ease-in-out; }
+  .experience-bubble.locked { background: #9fb8e6; cursor: default; }
   /* No focus ring after a mouse click; keyboard focus still shows it. */
-  .experience-square:focus:not(:focus-visible) { outline: none; }
+  .experience-bubble:focus:not(:focus-visible) { outline: none; }
   .experience-name {
     position: absolute; left: 50%; top: 100%; transform: translateX(-50%); margin-top: 6px;
     white-space: nowrap; opacity: 0; transition: opacity 0.2s; pointer-events: none;
   }
-  .experience-square.named:hover .experience-name { opacity: 1; }
-  /* The opened experience grows out of its square to fill the screen. */
+  .experience-bubble.named:hover .experience-name { opacity: 1; }
+  /* The opened experience grows out of its bubble to fill the screen, turning into a rectangle. */
   #experience-frame-holder {
     position: fixed; z-index: 1; background: #ffffff; overflow: hidden; display: none;
-    transition: left 0.6s ease-in-out, top 0.6s ease-in-out, width 0.6s ease-in-out, height 0.6s ease-in-out;
+    transition: left 0.6s ease-in-out, top 0.6s ease-in-out, width 0.6s ease-in-out, height 0.6s ease-in-out, border-radius 0.6s ease-in-out;
   }
   #experience-frame-holder iframe { width: 100vw; height: 100vh; border: 0; display: block; }
   /* Playtesting panel, not part of the site: hidden until Ctrl+K. */
   #playtest-panel {
-    position: fixed; right: 8px; bottom: 8px; display: none; gap: 8px;
+    position: fixed; right: 8px; bottom: 8px; display: none; z-index: 2; max-width: 380px; max-height: calc(100% - 24px); overflow: auto;
     background: rgba(241,241,241,0.92); border: 1px solid #c8c8c8; padding: 6px 8px; color: #333; font-size: 12px;
   }
-  #playtest-panel.visible { display: flex; }
+  #playtest-panel.visible { display: block; }
+  #playtest-panel .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  #playtest-panel summary { cursor: pointer; font-weight: bold; }
+  .setting-category { margin-top: 4px; }
+  .setting { display: grid; grid-template-columns: 1fr 110px 52px; gap: 6px; align-items: center; margin-top: 3px; }
+  .setting input[type=range] { width: 110px; }
 </style>
 </head>
 <body>
 <div id="experience-frame-holder"></div>
 <div id="playtest-panel">
-  <button id="reset-progress-button" type="button">reset progress</button>
-  <button id="unlock-all-button" type="button">unlock all</button>
+  <div class="row"><button id="reset-progress-button" type="button">reset progress</button><button id="unlock-all-button" type="button">unlock all</button></div>
+  <details><summary>settings</summary>
+    <div id="settings-sliders"></div>
+    <div class="row" style="margin-top:6px"><button id="copy-settings-button" type="button">copy settings</button><button id="paste-settings-button" type="button">paste settings</button><button id="default-settings-button" type="button">defaults</button><span id="copy-status"></span></div>
+  </details>
 </div>
 <script>
 // The path, in order. Each experience is its own page, shown in an iframe (decided by the human).
@@ -48,8 +58,28 @@ const EXPERIENCES = [
   { id: "unity", name: "Unity", page: "../../experiences/unity/src/prototype.html" },
   { id: "vantage", name: "Vantage", page: "../../experiences/vantage/src/prototype.html" },
 ];
-// Square centers as fractions of the screen: a path from left to right, slightly offset up and down.
-const SQUARE_POSITIONS = [{ x: 0.2, y: 0.42 }, { x: 0.4, y: 0.56 }, { x: 0.6, y: 0.44 }, { x: 0.8, y: 0.58 }];
+// Each bubble's home: its center as fractions of the screen, a path from left to right, slightly offset
+// up and down. A bubble floats around its home and moves away from the pointer.
+const BUBBLE_HOMES = [{ x: 0.2, y: 0.42 }, { x: 0.4, y: 0.56 }, { x: 0.6, y: 0.44 }, { x: 0.8, y: 0.58 }];
+
+// ---------- settings (playtesting panel) ----------
+// Lengths are in vmin (1% of the screen's shorter side), so the motion scales with the screen.
+// Settings live only in this page: a reload starts from the defaults. Starting values are the agent's,
+// untuned (2026-11-30).
+const SETTING_DEFINITIONS = {
+  bubbleWidthVmin: { category: "Shape", label: "bubble width (vmin)", min: 4, max: 40, step: 0.5, value: 16 },
+  bubbleHeightShare: { category: "Shape", label: "bubble height, share of its width", min: 0.5, max: 1, step: 0.01, value: 0.92 },
+  floatRadiusVmin: { category: "Floating", label: "floats within, of its home (vmin)", min: 0, max: 15, step: 0.1, value: 2 },
+  floatTargetSeconds: { category: "Floating", label: "picks a new floating target every, seconds (± half)", min: 0.2, max: 10, step: 0.1, value: 2.5 },
+  floatSpring: { category: "Floating", label: "pull toward the target, per second squared", min: 0.1, max: 30, step: 0.1, value: 3 },
+  damping: { category: "Floating", label: "damping, per second", min: 0, max: 20, step: 0.1, value: 2.5 },
+  avoidRadiusVmin: { category: "Avoiding the pointer", label: "avoids the pointer within (vmin)", min: 0, max: 60, step: 0.5, value: 20 },
+  avoidAcceleration: { category: "Avoiding the pointer", label: "push away, at the pointer (vmin per second squared)", min: 0, max: 3000, step: 10, value: 600 },
+  maximumDisplacementVmin: { category: "Avoiding the pointer", label: "moves at most, from its home (vmin)", min: 0, max: 40, step: 0.5, value: 12 },
+};
+const SETTING_CATEGORY_ORDER = ["Shape", "Floating", "Avoiding the pointer"];
+const settingDefaults = () => Object.fromEntries(Object.entries(SETTING_DEFINITIONS).map(([key, definition]) => [key, definition.value]));
+let settings = settingDefaults();
 
 // Progress: how many experiences are unlocked, kept in this browser (localStorage, decided by the human).
 // Format version 1: { version: 1, unlockedCount }. An experience sends "objective-complete" when its
@@ -73,40 +103,103 @@ function saveUnlockedCount() {
   try { localStorage.setItem(PROGRESS_STORAGE_KEY, JSON.stringify({ version: 1, unlockedCount })); } catch {}
 }
 
-const squares = EXPERIENCES.map((experience, index) => {
-  const square = document.createElement("button");
-  square.type = "button";
-  square.className = "experience-square";
-  square.style.left = `${SQUARE_POSITIONS[index].x * 100}%`;
-  square.style.top = `${SQUARE_POSITIONS[index].y * 100}%`;
+// Each bubble: its button, plus its floating motion (offset from home and velocity, in pixels).
+const bubbles = EXPERIENCES.map((experience, index) => {
+  const element = document.createElement("button");
+  element.type = "button";
+  element.className = "experience-bubble";
+  element.style.left = `${BUBBLE_HOMES[index].x * 100}%`;
+  element.style.top = `${BUBBLE_HOMES[index].y * 100}%`;
   const nameLabel = document.createElement("span");
   nameLabel.className = "experience-name";
   nameLabel.textContent = experience.name;
-  square.append(nameLabel);
-  square.addEventListener("click", () => { if (index < unlockedCount) openExperience(experience, square); });
-  document.body.append(square);
-  return square;
+  element.append(nameLabel);
+  element.addEventListener("click", () => { if (index < unlockedCount) openExperience(experience, element); });
+  document.body.append(element);
+  return { element, offsetX: 0, offsetY: 0, velocityX: 0, velocityY: 0, targetX: 0, targetY: 0, secondsUntilNewTarget: 0 };
 });
+function applyBubbleSize() {
+  for (const { element } of bubbles) {
+    element.style.width = `${settings.bubbleWidthVmin}vmin`;
+    element.style.height = `${settings.bubbleWidthVmin * settings.bubbleHeightShare}vmin`;
+  }
+}
+applyBubbleSize();
 // Names show on hover for unlocked experiences and the next one to unlock.
 function showUnlockState() {
-  squares.forEach((square, index) => {
+  bubbles.forEach(({ element }, index) => {
     const isUnlocked = index < unlockedCount;
-    square.classList.toggle("locked", !isUnlocked);
-    square.disabled = !isUnlocked; // locked: can't be opened or focused
-    square.classList.toggle("named", index <= unlockedCount);
-    square.setAttribute("aria-label", isUnlocked ? EXPERIENCES[index].name : "Locked");
+    element.classList.toggle("locked", !isUnlocked);
+    element.disabled = !isUnlocked; // locked: can't be opened or focused
+    element.classList.toggle("named", index <= unlockedCount);
+    element.setAttribute("aria-label", isUnlocked ? EXPERIENCES[index].name : "Locked");
   });
 }
 showUnlockState();
 
-const frameHolder = document.getElementById("experience-frame-holder");
-let openedFromSquare = null;
-let openedFrame = null, openedExperienceIndex = -1;
-function placeHolderOver(rectangle) {
-  Object.assign(frameHolder.style, { left: `${rectangle.left}px`, top: `${rectangle.top}px`, width: `${rectangle.width}px`, height: `${rectangle.height}px` });
+// ---------- floating and avoiding the pointer (decided by the human, 2026-11-30) ----------
+// Every frame, each bubble accelerates toward its floating target (a random point within the floating
+// radius of its home, picked again every few seconds), is slowed by damping, and, while the pointer is
+// within the avoiding radius of its center, is pushed straight away from the pointer: hardest at the
+// pointer, nothing at the radius. Its distance from home is capped, so a bubble can be caught.
+// The motion pauses while an experience is open or opening or closing, so the growing and shrinking
+// start and end at the bubble's place.
+let pointerX = null, pointerY = null;
+window.addEventListener("mousemove", event => { pointerX = event.clientX; pointerY = event.clientY; });
+document.addEventListener("mouseleave", () => { pointerX = pointerY = null; });
+let bubbleMotionPaused = false;
+function updateBubbles(elapsedSeconds) {
+  const vmin = Math.min(innerWidth, innerHeight) / 100;
+  for (const bubble of bubbles) {
+    bubble.secondsUntilNewTarget -= elapsedSeconds;
+    if (bubble.secondsUntilNewTarget <= 0) {
+      const angle = Math.random() * 2 * Math.PI, distance = Math.sqrt(Math.random()) * settings.floatRadiusVmin * vmin; // even over the disc
+      bubble.targetX = Math.cos(angle) * distance; bubble.targetY = Math.sin(angle) * distance;
+      bubble.secondsUntilNewTarget = settings.floatTargetSeconds * (0.5 + Math.random());
+    }
+    let accelerationX = settings.floatSpring * (bubble.targetX - bubble.offsetX) - settings.damping * bubble.velocityX;
+    let accelerationY = settings.floatSpring * (bubble.targetY - bubble.offsetY) - settings.damping * bubble.velocityY;
+    if (pointerX !== null && settings.avoidRadiusVmin > 0) {
+      const rectangle = bubble.element.getBoundingClientRect();
+      const awayX = rectangle.left + rectangle.width / 2 - pointerX, awayY = rectangle.top + rectangle.height / 2 - pointerY;
+      const distance = Math.hypot(awayX, awayY), radius = settings.avoidRadiusVmin * vmin;
+      if (distance < radius) {
+        const push = settings.avoidAcceleration * vmin * (1 - distance / radius);
+        const directionX = distance > 0 ? awayX / distance : 1, directionY = distance > 0 ? awayY / distance : 0;
+        accelerationX += push * directionX; accelerationY += push * directionY;
+      }
+    }
+    bubble.velocityX += accelerationX * elapsedSeconds; bubble.velocityY += accelerationY * elapsedSeconds;
+    bubble.offsetX += bubble.velocityX * elapsedSeconds; bubble.offsetY += bubble.velocityY * elapsedSeconds;
+    const maximum = settings.maximumDisplacementVmin * vmin, fromHome = Math.hypot(bubble.offsetX, bubble.offsetY);
+    if (fromHome > maximum) {
+      bubble.offsetX *= maximum / fromHome; bubble.offsetY *= maximum / fromHome;
+      // The part of the velocity pointing further out is dropped at the cap.
+      const outward = (bubble.velocityX * bubble.offsetX + bubble.velocityY * bubble.offsetY) / Math.max(1e-9, maximum);
+      if (outward > 0) { bubble.velocityX -= outward * bubble.offsetX / maximum; bubble.velocityY -= outward * bubble.offsetY / maximum; }
+    }
+    bubble.element.style.transform = `translate(-50%, -50%) translate(${bubble.offsetX}px, ${bubble.offsetY}px)`;
+  }
 }
-function openExperience(experience, square) {
-  openedFromSquare = square;
+let previousFrameTime = performance.now();
+function frame(now) {
+  const elapsedSeconds = Math.min(0.05, (now - previousFrameTime) / 1000);
+  previousFrameTime = now;
+  if (!bubbleMotionPaused) updateBubbles(elapsedSeconds);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+// ---------- opening and closing an experience ----------
+const frameHolder = document.getElementById("experience-frame-holder");
+let openedFromBubble = null;
+let openedFrame = null, openedExperienceIndex = -1;
+function placeHolderOver(rectangle, cornerRadius) {
+  Object.assign(frameHolder.style, { left: `${rectangle.left}px`, top: `${rectangle.top}px`, width: `${rectangle.width}px`, height: `${rectangle.height}px`, borderRadius: cornerRadius });
+}
+function openExperience(experience, bubbleElement) {
+  openedFromBubble = bubbleElement;
+  bubbleMotionPaused = true;
   openedExperienceIndex = EXPERIENCES.indexOf(experience);
   const frame = document.createElement("iframe");
   openedFrame = frame;
@@ -117,29 +210,31 @@ function openExperience(experience, square) {
   frame.allow = "clipboard-write; clipboard-read";
   frameHolder.replaceChildren(frame);
   frameHolder.style.transition = "none";
-  placeHolderOver(square.getBoundingClientRect());
+  placeHolderOver(bubbleElement.getBoundingClientRect(), "50%");
   frameHolder.style.display = "block";
   frameHolder.getBoundingClientRect(); // apply the start size before the transition
   frameHolder.style.transition = "";
-  placeHolderOver({ left: 0, top: 0, width: innerWidth, height: innerHeight });
+  placeHolderOver({ left: 0, top: 0, width: innerWidth, height: innerHeight }, "0");
   // Keys go to the experience without a click first.
   frame.addEventListener("load", () => frame.focus());
 }
 function closeExperience() {
-  if (!openedFromSquare) return;
-  placeHolderOver(openedFromSquare.getBoundingClientRect());
-  const closing = openedFromSquare;
-  openedFromSquare = null; openedFrame = null;
+  if (!openedFromBubble) return;
+  placeHolderOver(openedFromBubble.getBoundingClientRect(), "50%");
+  const closing = openedFromBubble;
+  openedFromBubble = null; openedFrame = null;
   setTimeout(() => {
-    if (!openedFromSquare && closing) { frameHolder.style.display = "none"; frameHolder.replaceChildren(); }
-    // A square unlocked while the experience was open changes once the experience has shrunk away.
+    if (!openedFromBubble && closing) { frameHolder.style.display = "none"; frameHolder.replaceChildren(); bubbleMotionPaused = false; }
+    // A bubble unlocked while the experience was open changes once the experience has shrunk away.
     showUnlockState();
   }, 600);
 }
-// Playtesting panel (Ctrl+K on the squares' page; inside an experience, Ctrl+K is the experience's own).
+
+// ---------- playtesting panel ----------
+// Ctrl+K on the bubbles' page (inside an experience, Ctrl+K is the experience's own).
 // "reset progress" clears everything the site and the experiences keep in this browser, like
 // "?reset-progress"; only the site's unlocks would not be enough, since an experience whose objective is
-// done tells the site again when it loads. "unlock all" saves every square as unlocked.
+// done tells the site again when it loads. "unlock all" saves every bubble as unlocked.
 const playtestPanel = document.getElementById("playtest-panel");
 document.getElementById("reset-progress-button").addEventListener("click", () => {
   try { localStorage.clear(); } catch {}
@@ -150,7 +245,60 @@ document.getElementById("unlock-all-button").addEventListener("click", () => {
   try { localStorage.setItem(PROGRESS_STORAGE_KEY, JSON.stringify({ version: 1, unlockedCount })); } catch {}
   showUnlockState();
 });
-// Esc on the squares' page goes back too (inside an experience, the experience sends "exit").
+// Settings in categories that open and close, as in the experiences' panels; open ones stay open.
+const settingsSliders = document.getElementById("settings-sliders");
+const copyStatus = document.getElementById("copy-status");
+const openSettingCategoryNames = new Set();
+function buildSettingsSliders() {
+  settingsSliders.replaceChildren();
+  const groups = new Map(SETTING_CATEGORY_ORDER.map(name => {
+    const group = document.createElement("details"); group.className = "setting-category"; group.open = openSettingCategoryNames.has(name);
+    group.addEventListener("toggle", () => { if (group.open) openSettingCategoryNames.add(name); else openSettingCategoryNames.delete(name); });
+    const summary = document.createElement("summary"); summary.textContent = name; group.append(summary);
+    settingsSliders.append(group);
+    return [name, group];
+  }));
+  for (const [key, definition] of Object.entries(SETTING_DEFINITIONS)) {
+    const row = document.createElement("label"); row.className = "setting";
+    const slider = Object.assign(document.createElement("input"), { type: "range", min: definition.min, max: definition.max, step: definition.step, value: settings[key] });
+    const shown = document.createElement("span"); shown.textContent = settings[key];
+    slider.addEventListener("input", () => { settings[key] = Number(slider.value); shown.textContent = slider.value; applyBubbleSize(); });
+    row.append(definition.label, slider, shown);
+    groups.get(definition.category).append(row);
+  }
+}
+buildSettingsSliders();
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); return true; } catch {}
+  const area = Object.assign(document.createElement("textarea"), { value: text });
+  document.body.append(area); area.select();
+  const copied = document.execCommand("copy"); area.remove();
+  return copied;
+}
+async function readPastedText() {
+  try { return await navigator.clipboard.readText(); } catch {}
+  return prompt("Paste the settings here:") || "";
+}
+function showCopyStatus(text) { copyStatus.textContent = text; setTimeout(() => (copyStatus.textContent = ""), 1500); }
+document.getElementById("copy-settings-button").addEventListener("click", async () => {
+  showCopyStatus((await copyText(JSON.stringify({ page: "site", settings }, null, 2))) ? "copied" : "copy failed");
+});
+// Unknown keys and values that aren't numbers are ignored.
+document.getElementById("paste-settings-button").addEventListener("click", async () => {
+  let pasted;
+  try { pasted = JSON.parse(await readPastedText()); } catch { pasted = null; }
+  const source = pasted && (pasted.settings || pasted);
+  let count = 0;
+  if (source && typeof source === "object") for (const key of Object.keys(SETTING_DEFINITIONS)) {
+    if (Number.isFinite(source[key])) { settings[key] = source[key]; count++; }
+  }
+  if (count) { buildSettingsSliders(); applyBubbleSize(); }
+  showCopyStatus(count ? `pasted ${count}` : "nothing to paste");
+});
+document.getElementById("default-settings-button").addEventListener("click", () => { settings = settingDefaults(); buildSettingsSliders(); applyBubbleSize(); });
+
+// ---------- keys and messages ----------
+// Esc on the bubbles' page goes back too (inside an experience, the experience sends "exit").
 function handleSiteKeys(event) {
   if (event.key === "Escape") closeExperience();
   if (event.ctrlKey && event.key.toLowerCase() === "k") { event.preventDefault(); playtestPanel.classList.toggle("visible"); }

@@ -35,7 +35,7 @@
   </svg>
 </button>
 <div id="prototype-controls">
-  <div class="row"><label>scenario <select id="scenario-select"></select></label> <span id="readout"></span></div>
+  <div class="row"><label>scenario <select id="scenario-select"></select></label> <button id="restart-scenario-button" type="button">restart scenario</button> <span id="readout"></span></div>
   <details open><summary>settings for this scenario</summary>
     <div id="settings-sliders"></div>
     <div class="row" style="margin-top:6px"><button id="copy-settings-button" type="button">copy settings</button><button id="paste-settings-button" type="button">paste settings</button><button id="default-settings-button" type="button">defaults</button><span id="copy-status"></span></div>
@@ -122,7 +122,7 @@ const SETTING_DEFINITIONS = {
   leaderMoveMinimum: { category: "Leader", label: "leader move, shortest (of diagonal)", min: 0, max: 0.5, step: 0.005 },
   leaderMoveMaximum: { category: "Leader", label: "leader move, longest (of diagonal)", min: 0, max: 0.5, step: 0.005 },
   leaderAngleOffsetDegrees: { category: "Leader", label: "leader direction offset, ± degrees", min: 0, max: 180, step: 1 },
-  leaderHeadingChangeShareOfTurn: { category: "Leader", label: "leader heading change, ± share of a full turn", min: 0, max: 0.5, step: 0.01 },
+  leaderHeadingChangeDegrees: { category: "Leader", label: "leader heading change, ± degrees", min: 0, max: 180, step: 1 },
   leaderMaximumTurnDegrees: { category: "Leader", label: "leader turns at most, degrees per move", min: 0, max: 180, step: 1 },
   wallWeight: { category: "Edges", label: "wall weight (× nearness)", min: 0, max: 5, step: 0.05 },
   cornerDistance: { category: "Edges", label: "corner: ducklings count less within (of diagonal)", min: 0, max: 0.5, step: 0.005 },
@@ -146,16 +146,16 @@ const SETTING_CATEGORY_ORDER = ["Timing", "Leader", "Edges", "Followers", "Two l
 // Defaults: the values the human tuned and pasted on 2026-11-28.
 const DEFAULT_SETTINGS_BY_SCENARIO = {
   leaderAndTwoFollowers: {
-    // Timing as a random walk (decided by the human, 2026-11-30); edge values are the agent's untuned start.
+    // Pasted by the human on 2026-11-30 (timing as a random walk; edge values as the agent started them).
     secondsBetweenMovesShortest: 0.25, secondsBetweenMovesLongest: 0.75, moveSecondsShortest: 0.4, moveSecondsLongest: 1, timingRandomWalkStepShare: 0.1,
     leaderMoveMinimum: 0.03, leaderMoveMaximum: 0.06, leaderAngleOffsetDegrees: 10,
-    followerMovesPerFollower: 1, followerCloseMinimum: 0.1, followerCloseMaximum: 0.25, followerAngleErrorDegrees: 25, followerArrivalDistance: 0.03,
-    followerRepulsionDistance: 0.04, followerRepulsionStrength: 0.5,
+    followerMovesPerFollower: 1, followerCloseMinimum: 0.2, followerCloseMaximum: 0.3, followerAngleErrorDegrees: 25, followerArrivalDistance: 0.03,
+    followerRepulsionDistance: 0.075, followerRepulsionStrength: 0.5,
     leaderEdgeAvoidanceDistance: 0.2, leaderEdgeAvoidanceTurnDegrees: 90, leaderCornerJumpMultiplier: 3,
   },
   // Pasted by the human on 2026-11-30. The edge avoidance values are the agent's untuned starting point.
   twoLeadersTwoFollowers: {
-    secondsBetweenMoves: 0.75, leaderMoveMinimum: 0.02, leaderMoveMaximum: 0.03, leaderHeadingChangeShareOfTurn: 0.1,
+    secondsBetweenMoves: 0.75, leaderMoveMinimum: 0.02, leaderMoveMaximum: 0.03, leaderHeadingChangeDegrees: 36,
     followerMovesPerFollower: 1, followerCloseMinimum: 0.1, followerCloseMaximum: 0.2, followerAngleErrorDegrees: 25, followerArrivalDistance: 0.03,
     followerRepulsionDistance: 0.04, followerRepulsionStrength: 0.5,
     separationStart: 0.01, separationGrowthPerLeaderMove: 0.01, separationExitThreshold: 0.06,
@@ -179,7 +179,18 @@ async function readPastedText() {
   return window.prompt("Paste settings (JSON):") || "";
 }
 // Keeps only known keys with numeric values.
+// Settings renamed when angles became degrees everywhere (2026-11-30): pasted old values are converted.
+const RENAMED_SETTINGS = { leaderHeadingChangeShareOfTurn: { key: "leaderHeadingChangeDegrees", convert: share => share * 360 } };
+function withRenamedSettings(source) {
+  if (!source || typeof source !== "object") return source;
+  const converted = { ...source };
+  for (const [oldKey, { key, convert }] of Object.entries(RENAMED_SETTINGS)) {
+    if (typeof source[oldKey] === "number" && converted[key] === undefined) converted[key] = convert(source[oldKey]);
+  }
+  return converted;
+}
 function knownNumericSettings(source, allowedKeys) {
+  source = withRenamedSettings(source);
   const result = {};
   for (const key of allowedKeys) if (source && typeof source[key] === "number" && Number.isFinite(source[key])) result[key] = source[key];
   return result;
@@ -409,8 +420,8 @@ const SCENARIOS = {
     // from nearby edges and changed a little at random). The point between them moves along it by one
     // leader move, and the leaders' new places are on the line through that point at right angles to
     // the direction, the separation apart; each leader takes the place nearer to it. The separation
-    // grows by its growth every leaders' turn; when it reaches the exit threshold, the leaders head for
-    // the same edge and leave the screen, and the followers, no longer kept on screen, follow them out.
+    // grows by its growth every leaders' turn; when it reaches the exit threshold, the leaders stop
+    // avoiding the edges and wander off the screen, and the followers, no longer kept on screen, follow.
     // Followers aim at an average of the leaders' positions, weighted by 1 / distance², so the
     // nearer leader counts much more and a follower drifts into following one of them.
     createState: () => ({ cycle: null, leaderTurnCount: 0, heading: null, leaving: false, plannedLeaderPlaces: null, separationShare: 0 }),
@@ -427,13 +438,7 @@ const SCENARIOS = {
           state.leaderTurnCount++;
           state.separationShare = settings.separationStart + settings.separationGrowthPerLeaderMove * state.leaderTurnCount;
           if (state.leaving || state.separationShare >= settings.separationExitThreshold) state.leaving = true;
-          if (state.leaving) {
-            // Both leave through the same edge: the one nearest the point between them.
-            if (state.leavingAngle === undefined) state.leavingAngle = nearestEdgeAngle(centerOf(leaders));
-            state.plannedLeaderPlaces = leaders.map(leader => pointAt(leader, state.leavingAngle, length));
-          } else {
-            state.plannedLeaderPlaces = plannedPairPlaces(leaders, state, settings, length, state.separationShare * diagonal());
-          }
+          state.plannedLeaderPlaces = plannedPairPlaces(leaders, state, settings, length, state.separationShare * diagonal());
         }
         const place = state.plannedLeaderPlaces[next.index];
         return [{ dot: mover, x: place.x, y: place.y }];
@@ -466,10 +471,13 @@ const SCENARIOS = {
 // The two leaders' next places (see the scenario). Tries directions within the heading change until
 // both places are on screen; if none fits, the pair heads for the middle of the screen. Returns the
 // places in the leaders' order, each leader getting the place nearer to it.
+// Leaving (decided by the human, 2026-11-30): the pair is no longer afraid of the edges, and is not
+// drawn to one either. The heading isn't turned away from edges and the places may be off screen, so
+// the pair wanders on and leaves wherever its heading takes it.
 function plannedPairPlaces(leaders, state, settings, length, separation) {
   const between = centerOf(leaders);
-  const heading = headingTurnedAwayFromEdges(between, state.heading, settings);
-  const spread = settings.leaderHeadingChangeShareOfTurn * 2 * Math.PI;
+  const heading = state.leaving ? state.heading : headingTurnedAwayFromEdges(between, state.heading, settings);
+  const spread = degreesToRadians(settings.leaderHeadingChangeDegrees);
   const placesAlong = angle => {
     const newBetween = pointAt(between, angle, length);
     return [pointAt(newBetween, angle + Math.PI / 2, separation / 2), pointAt(newBetween, angle - Math.PI / 2, separation / 2)];
@@ -478,18 +486,13 @@ function plannedPairPlaces(leaders, state, settings, length, separation) {
   for (let attempt = 0; attempt < 40 && !places; attempt++) {
     const angle = heading + randomBetween(-1, 1) * spread;
     const candidate = placesAlong(angle);
-    if (candidate.every(isInside)) { chosenAngle = angle; places = candidate; }
+    if (state.leaving || candidate.every(isInside)) { chosenAngle = angle; places = candidate; }
   }
   if (!places) { chosenAngle = angleFromTo(between, middle()); places = placesAlong(chosenAngle).map(clampInside); }
   state.heading = chosenAngle;
   const keepOrder = distanceBetween(leaders[0], places[0]) + distanceBetween(leaders[1], places[1]);
   const swapped = distanceBetween(leaders[0], places[1]) + distanceBetween(leaders[1], places[0]);
   return keepOrder <= swapped ? places : [places[1], places[0]];
-}
-function nearestEdgeAngle(point) {
-  const distances = [point.x, viewWidth - point.x, point.y, viewHeight - point.y];
-  const nearest = distances.indexOf(Math.min(...distances));
-  return [Math.PI, 0, -Math.PI / 2, Math.PI / 2][nearest];
 }
 
 const EASING_FUNCTIONS = {
@@ -640,6 +643,8 @@ document.getElementById("default-settings-button").addEventListener("click", () 
 scenarioSelect.value = pickRandom(Object.keys(SCENARIOS));
 scenarioSelect.addEventListener("change", () => { startOver(); scenarioSelect.blur(); });
 resetButton.addEventListener("click", () => { pickRandomScenario(); startOver(); });
+// Restarts the same scenario (the reset button picks another one).
+document.getElementById("restart-scenario-button").addEventListener("click", event => { event.currentTarget.blur(); startOver(); });
 
 function resizeCanvas() {
   const ratio = window.devicePixelRatio || 1;

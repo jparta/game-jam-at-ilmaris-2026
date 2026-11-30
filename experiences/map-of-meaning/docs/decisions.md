@@ -46,3 +46,4 @@
 - **2026-11-30 — Reset button.** Decided by the human: it appears as soon as the network has been found to the current depth. (The human noted that editing the word could replace the reset button; not decided.)
 - **2026-11-30 — Word links.** Decided by the human: clicking a word opens its Wiktionary page. The agent opens it in a new tab, at the word's language section.
 - **2026-11-30 — Words in other languages.** The human reported Russian words weren't accepted. The agent made the typed word's language any known language with a section on the page, and dropped marks that page titles leave out.
+- **2026-11-30 — Word editing.** Decided by the human: the shown word can be edited by typing; both editing and the reset button stay.

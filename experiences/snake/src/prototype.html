@@ -133,7 +133,7 @@ const PLAYER_COLOR = "#000000", COMPUTER_COLOR = "#9a9a9a";
 // inside its turning circle.
 const SETTING_DEFINITIONS = {
   snakeSpeedPixelsPerSecond: { label: "snake speed at the start, pixels per second", min: 30, max: 400, step: 5, value: 200 },
-  playerBaseTurnRate: { label: "player turn rate, radians per second", min: 0.5, max: 8, step: 0.1, value: 1 },
+  playerTurnRateDegreesPerSecond: { label: "player turn rate, degrees per second", min: 30, max: 460, step: 0.1, value: 57.3 },
   extraTurnRatePerTap: { label: "extra turn rate per quick tap", min: 0, max: 1, step: 0.01, value: 1 },
   maximumTurnRateMultiplier: { label: "most turn rate from tapping, ×", min: 1, max: 10, step: 0.1, value: 8 },
   turningContinuesAfterReleaseSeconds: { label: "turning continues after release, s", min: 0, max: 0.5, step: 0.01, value: 0.05 },
@@ -147,7 +147,7 @@ const SETTING_DEFINITIONS = {
   bodyPointsGainedPerFood: { label: "length gained per food (body points)", min: 1, max: 100, step: 1, value: 50 },
   shrinkBodyPointsPerSecond: { label: "shrinking, body points per second", min: 0, max: 20, step: 0.5, value: 4 },
   minimumLivingBodyPointCount: { label: "starves below (body points)", min: 2, max: 60, step: 1, value: 30 },
-  computerBaseTurnRate: { label: "computer turn rate, radians per second", min: 0.5, max: 8, step: 0.1, value: 2.5 },
+  computerTurnRateDegreesPerSecond: { label: "computer turn rate, degrees per second", min: 30, max: 460, step: 0.1, value: 143.2 },
   shareLostAtCut: { label: "share of each piece lost at a cut, given to the cutter", min: 0, max: 0.5, step: 0.01, value: 0.1 },
   cuttingPauseSeconds: { label: "after cutting, can't cut again for, s", min: 0, max: 2, step: 0.05, value: 0.3 },
   newSnakeGraceSeconds: { label: "new snake can't cut, nor be cut by its other half, for, s", min: 0, max: 3, step: 0.05, value: 0.8 },
@@ -159,9 +159,9 @@ const SETTING_DEFINITIONS = {
   computerMaximumTurnRateMultiplier: { label: "computer most turn rate from tapping, ×", min: 1, max: 10, step: 0.1, value: 4 },
   computerTappingDistancePixels: { label: "computer starts tapping within, pixels of food", min: 0, max: 800, step: 10, value: 250 },
   computerFullTappingAngleDegrees: { label: "computer taps fully when this far off the food, degrees", min: 1, max: 180, step: 1, value: 90 },
-  computerSlowsWithinRadiansOfCourse: { label: "computer turns slower within, radians of its course", min: 0.01, max: 2, step: 0.01, value: 0.25 },
+  computerSlowsWithinDegreesOfCourse: { label: "computer turns slower within, degrees of its course", min: 0.5, max: 115, step: 0.1, value: 14.3 },
   computerTurnSmoothingPerSecond: { label: "computer turn smoothing, per second (lower = gentler)", min: 0.5, max: 30, step: 0.5, value: 20 },
-  computerRandomSteeringAfterRounds: { label: "computer steers randomly after turning one way, rounds", min: 0.25, max: 5, step: 0.05, value: 1 },
+  computerRandomSteeringAfterDegrees: { label: "computer steers randomly after turning one way, degrees", min: 90, max: 1800, step: 5, value: 360 },
   mutationSmallestShare: { label: "a new snake's settings change by at least, share", min: 0, max: 1, step: 0.01, value: 0.05 },
   mutationLargestShare: { label: "a new snake's settings change by at most, share", min: 0, max: 1, step: 0.01, value: 0.25 },
   computerRandomSteeringSeconds: { label: "computer random steering after a full round, s", min: 0, max: 2, step: 0.05, value: 0.5 },
@@ -169,18 +169,18 @@ const SETTING_DEFINITIONS = {
 // The settings panel shows the settings in these groups, each one opened and closed by clicking its name.
 const SETTING_CATEGORIES = [
   { name: "Speed", keys: ["snakeSpeedPixelsPerSecond", "speedGainPerMinute"] },
-  { name: "Player turning", keys: ["playerBaseTurnRate", "extraTurnRatePerTap", "maximumTurnRateMultiplier", "turningContinuesAfterReleaseSeconds", "easeSinglePressTurning", "turnRateSmoothingPerSecond"] },
+  { name: "Player turning", keys: ["playerTurnRateDegreesPerSecond", "extraTurnRatePerTap", "maximumTurnRateMultiplier", "turningContinuesAfterReleaseSeconds", "easeSinglePressTurning", "turnRateSmoothingPerSecond"] },
   { name: "Food", keys: ["foodRadiusPixels", "secondsBetweenFoodSpawns", "foodOnScreen", "extraFoodPerAdditionalSnake"] },
   { name: "Length and starving", keys: ["bodyPointsGainedPerFood", "shrinkBodyPointsPerSecond", "minimumLivingBodyPointCount"] },
   { name: "Cutting", keys: ["shareLostAtCut", "cuttingPauseSeconds", "newSnakeGraceSeconds", "newSnakeStraightSeconds"] },
   { name: "Mutation", keys: ["mutationSmallestShare", "mutationLargestShare"] },
-  { name: "Computer snakes", keys: ["computerBaseTurnRate", "computerRandomOffsetDegrees", "computerOffsetChangeShortestSeconds", "computerOffsetChangeLongestSeconds", "computerOffsetFadeDistancePixels", "computerMaximumTurnRateMultiplier", "computerTappingDistancePixels", "computerFullTappingAngleDegrees", "computerSlowsWithinRadiansOfCourse", "computerTurnSmoothingPerSecond", "computerRandomSteeringAfterRounds", "computerRandomSteeringSeconds"] },
+  { name: "Computer snakes", keys: ["computerTurnRateDegreesPerSecond", "computerRandomOffsetDegrees", "computerOffsetChangeShortestSeconds", "computerOffsetChangeLongestSeconds", "computerOffsetFadeDistancePixels", "computerMaximumTurnRateMultiplier", "computerTappingDistancePixels", "computerFullTappingAngleDegrees", "computerSlowsWithinDegreesOfCourse", "computerTurnSmoothingPerSecond", "computerRandomSteeringAfterDegrees", "computerRandomSteeringSeconds"] },
 ];
 // A snake made by a cut takes its parent's values for these settings (the panel's, if the parent has
 // none of its own) and changes each one up or down by a random share between the smallest and largest
 // mutation share (decided by the human, 2026-11-29: the settings with a big effect when off their best
 // value). A mutated value stays within its slider's range.
-const MUTATING_SETTING_KEYS = ["snakeSpeedPixelsPerSecond", "computerBaseTurnRate", "computerSlowsWithinRadiansOfCourse", "computerTappingDistancePixels", "computerMaximumTurnRateMultiplier", "computerRandomSteeringAfterRounds"];
+const MUTATING_SETTING_KEYS = ["snakeSpeedPixelsPerSecond", "computerTurnRateDegreesPerSecond", "computerSlowsWithinDegreesOfCourse", "computerTappingDistancePixels", "computerMaximumTurnRateMultiplier", "computerRandomSteeringAfterDegrees"];
 function mutatedSettings(parentSnake) {
   const parentSettings = settingsForSnake(parentSnake);
   const childSettings = { ...(parentSnake.ownSettings || {}) };
@@ -201,7 +201,21 @@ async function readPastedText() {
   return window.prompt("Paste settings (JSON):") || "";
 }
 // Keeps only known keys with numeric values.
+// Settings renamed when angles became degrees everywhere (2026-11-30): pasted old values are converted.
+const RENAMED_SETTINGS = {
+  playerBaseTurnRate: { key: "playerTurnRateDegreesPerSecond", convert: radians => radians * 180 / Math.PI },
+  computerBaseTurnRate: { key: "computerTurnRateDegreesPerSecond", convert: radians => radians * 180 / Math.PI },
+  computerSlowsWithinRadiansOfCourse: { key: "computerSlowsWithinDegreesOfCourse", convert: radians => radians * 180 / Math.PI },
+  computerRandomSteeringAfterRounds: { key: "computerRandomSteeringAfterDegrees", convert: rounds => rounds * 360 },
+};
+const degreesToRadians = degrees => degrees * Math.PI / 180;
 function knownNumericSettings(source, allowedKeys) {
+  if (source && typeof source === "object") {
+    source = { ...source };
+    for (const [oldKey, { key, convert }] of Object.entries(RENAMED_SETTINGS)) {
+      if (typeof source[oldKey] === "number" && source[key] === undefined) source[key] = convert(source[oldKey]);
+    }
+  }
   const result = {};
   for (const key of allowedKeys) {
     if (!source) break;
@@ -238,7 +252,7 @@ const playerTurnInput = {
   ArrowLeft: { held: false, releasedAtSeconds: -Infinity, tapTimesSeconds: [] },
   ArrowRight: { held: false, releasedAtSeconds: -Infinity, tapTimesSeconds: [] },
 };
-let playerCurrentTurnRate = settings.playerBaseTurnRate;
+let playerCurrentTurnRate = degreesToRadians(settings.playerTurnRateDegreesPerSecond);
 const secondsNow = () => performance.now() / 1000;
 window.addEventListener("keydown", event => {
   if (event.target.matches && event.target.matches("input[type=text]")) return; // typing into a settings box
@@ -367,7 +381,7 @@ function steerPlayer(snake, elapsedSeconds) {
   }
   // A single press is not a "quick tap", so only taps beyond the first count.
   const multiplier = Math.min(settings.maximumTurnRateMultiplier, 1 + settings.extraTurnRatePerTap * Math.max(0, tapsInLastSecond - 1));
-  const targetTurnRate = settings.playerBaseTurnRate * multiplier;
+  const targetTurnRate = degreesToRadians(settings.playerTurnRateDegreesPerSecond) * multiplier;
   playerCurrentTurnRate += (targetTurnRate - playerCurrentTurnRate) * (1 - Math.exp(-elapsedSeconds * settings.turnRateSmoothingPerSecond));
   // Off: a key press turns at the current rate at once, and a release stops at once. On: the turning
   // also eases in at the start of a press and out at its end, at the same smoothing rate.
@@ -406,15 +420,15 @@ function steerComputer(snake, elapsedSeconds) {
   const closeness = snakeSettings.computerTappingDistancePixels > 0 ? Math.max(0, 1 - nearestDistance / snakeSettings.computerTappingDistancePixels) : 0;
   const offCourse = Math.min(1, Math.abs(differenceToFood) / (snakeSettings.computerFullTappingAngleDegrees * Math.PI / 180));
   snake.turnRateMultiplier = nearestFood ? 1 + (snakeSettings.computerMaximumTurnRateMultiplier - 1) * offCourse * closeness : 1;
-  const turnRate = snakeSettings.computerBaseTurnRate * snake.turnRateMultiplier;
+  const turnRate = degreesToRadians(snakeSettings.computerTurnRateDegreesPerSecond) * snake.turnRateMultiplier;
   let wantedTurnVelocity;
   if (snake.randomSteeringSecondsLeft > 0) {
     // Random steering: a random amount between full left and full right, held for the whole time.
     snake.randomSteeringSecondsLeft -= elapsedSeconds;
-    wantedTurnVelocity = snake.randomSteeringAmount * snakeSettings.computerBaseTurnRate;
+    wantedTurnVelocity = snake.randomSteeringAmount * degreesToRadians(snakeSettings.computerTurnRateDegreesPerSecond);
   } else {
     // Full turn rate while far off course, easing off within the slowing angle of its course, so it doesn't overshoot.
-    wantedTurnVelocity = Math.sign(differenceToFood) * Math.min(turnRate, Math.abs(differenceToFood) / snakeSettings.computerSlowsWithinRadiansOfCourse);
+    wantedTurnVelocity = Math.sign(differenceToFood) * Math.min(turnRate, Math.abs(differenceToFood) / degreesToRadians(snakeSettings.computerSlowsWithinDegreesOfCourse));
   }
   // The turn eases in and out instead of starting at full rate, so a snake curves into a turn.
   snake.turnVelocity += (wantedTurnVelocity - snake.turnVelocity) * (1 - Math.exp(-elapsedSeconds * snakeSettings.computerTurnSmoothingPerSecond));
@@ -424,7 +438,7 @@ function steerComputer(snake, elapsedSeconds) {
   // Track turning in one direction; turning the other way starts the count over.
   if (turn !== 0 && Math.sign(turn) !== Math.sign(snake.sameDirectionTurnRadians)) snake.sameDirectionTurnRadians = 0;
   snake.sameDirectionTurnRadians += turn;
-  if (Math.abs(snake.sameDirectionTurnRadians) >= snakeSettings.computerRandomSteeringAfterRounds * 2 * Math.PI) {
+  if (Math.abs(snake.sameDirectionTurnRadians) >= degreesToRadians(snakeSettings.computerRandomSteeringAfterDegrees)) {
     snake.sameDirectionTurnRadians = 0;
     snake.randomSteeringSecondsLeft = snakeSettings.computerRandomSteeringSeconds;
     snake.randomSteeringAmount = Math.random() * 2 - 1;
@@ -546,7 +560,7 @@ function update(elapsedSeconds) {
   const player = playerSnake();
   checkSnakeObjective(player);
   recordGameSample(player);
-  readout.textContent = `player length ${player ? player.bodyPoints.length : "dead"} · turn rate ×${(playerCurrentTurnRate / settings.playerBaseTurnRate).toFixed(2)} · computer snakes ${snakes.filter(s => s.controlledBy === "computer" && s.deadForSeconds === null).length} · speed ${currentSnakeSpeed().toFixed(0)} px/s · food ${foods.length}`;
+  readout.textContent = `player length ${player ? player.bodyPoints.length : "dead"} · turn rate ×${(playerCurrentTurnRate / degreesToRadians(settings.playerTurnRateDegreesPerSecond)).toFixed(2)} · computer snakes ${snakes.filter(s => s.controlledBy === "computer" && s.deadForSeconds === null).length} · speed ${currentSnakeSpeed().toFixed(0)} px/s · food ${foods.length}`;
 }
 
 // ---------- drawing ----------
