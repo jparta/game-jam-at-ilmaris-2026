@@ -173,3 +173,24 @@ The human asked whether the simulation's time step matters. The trials so far ra
 ### Twenty hypothesis switches, tested in random mixes (2026-11-30, late)
 
 The human chose to test 20 behaviours together: every game gets its own random mix, each switch on in half the games. The switches are listed at the top of HYPOTHESIS_SWITCHES in bot-harness.js. Switched on, a behaviour is used on every decision whatever the skill, so its value can be compared across skills. Shedding length first aimed the head at its own body and almost never cut; it now curls into a tight circle (self-cuts per game at skill 1.0: 1.85 against 1.3). analyze-switches.py gives each switch's and each pair's effect in percentage points on each ladder step, with p-values and the Holm correction. The first run: 120,000 games, skills 0.4, 0.7 and 1.0, at 1/60 s.
+
+#### Round 1 results (120,000 games, 40,000 per skill, 1/60 s; analysed 2026-11-30 22:50)
+
+Effects in percentage points of games reaching a step, switch on minus off, averaged over the random mixes of the other switches. "Found" means it passes the Holm correction at 0.01 over all 3,150 effects (every significant finding counts, as the human decided).
+
+Found, at skill 1.0 (the base shares, all mixes together: grew 76%, cut itself 77%, cut a computer snake 56%, lasted 30 s 16%, cleared 6%):
+- Length control (stop eating above 200): lasted 30 s +4.9, cleared +2.5. The only switch that helps clearing at the top. At 0.4 it slightly hurts (fewer cut a computer snake, -1.0).
+- Finishing the last computer snake: cut a computer snake +3.5 (+4.2 at 0.7), but no effect on clearing.
+- Hunting only when crowded: cut a computer snake -4.2 (-3.2 at 0.7).
+- Head distance (turning away from computer heads within 100 px): cut a computer snake -5.4, lasted 30 s -2.6 (and at 0.7 -3.0 on cutting one).
+- Not crossing in front of computer heads: cleared -1.7 (-1.9 at 0.7), cut a computer snake -2.6.
+- Careful of its own body while computer snakes are on the board: cut a computer snake -6.5.
+- Middle preference: grew -4.7, cut itself -4.9; at 0.4 and 0.7 grew -10. (Round 1 of the one-at-a-time tests found removing it hurt skill 1.0's clearing; here its effect on clearing at 1.0 is +0.7, p 0.002, not passing Holm.)
+- Wrap sight: helps skill 0.4 (grew +3.5, cleared +0.9) but hurts 0.7 and 1.0 (grew -6.4 at 1.0).
+- Keeping 120 px from the edges: -35 to -40 on growing at 0.7 and 1.0. Badly built: that band is 45% of the screen, and in it the bot only heads for the middle. Steady hands (deciding 1.6 x less often when calm): -8 to -21 on growing; it acts like a lower skill. These two dominate the run and lower every base share.
+
+No effect found (at any skill): shedding length (curling to cut itself above 250), eating when short, food race, close food race, avoiding crowded food, hunting more, cutting to kill, cutting near the head, circling, defence (at 1.0: cleared +0.7, p 0.003, not passing).
+
+Pairs: most found pairs involve edge distance, steady hands, wrap sight or middle preference (for example, edge distance + wrap sight: cut itself -7 beyond the two alone at 0.7 and 1.0). Hunting when crowded + finishing the last: cut a computer snake +2.4 to +3.3 beyond the two.
+
+Round 2 (designed from this): the harmful, badly built edge distance and steady hands, and the switches with no effect, are left off. Kept: length control (with a lower cap of 150 and hunting above the cap as refinements), finishing the last (with aiming near its head), defence (with a longer 1.2 s look for threats), middle preference (with a weaker 0.4 version), wrap sight (with a version that sees only computer heads across the wraparound), not crossing in front, head distance, careful of its own body, hunting when crowded, cutting to kill. New: keeping 40 px from the edges, retreating to the spot furthest from computer heads when 3 or more are on the board, cutting near a computer snake's tail end, and curling to cut itself when the board is empty and it is longer than 200. 150,000 games at 1/30 s, plus the calibration against the human's 9 games at 1/30 and 1/60 s.
