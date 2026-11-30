@@ -15,7 +15,8 @@ Many effects are tested at once (20 switches and 190 pairs per measure and skill
 p < 0.05 by chance alone. The Holm correction is used: sort all p-values from smallest; the k-th smallest
 passes if it is below family-p / (number of effects - k + 1), and testing stops at the first that fails.
 This keeps the chance of even one false finding in the whole table below family-p (default 0.01).
-An effect is reported as found when it passes Holm and is at least minimum-points (default 3) in size.
+An effect is reported as found when it passes Holm (the human decided on 2026-11-30 that every significant
+finding counts, however small; minimum-points, default 0, can still hide small ones).
 """
 import json, math, sys
 from collections import defaultdict
@@ -41,7 +42,7 @@ def mean_and_variance_of_mean(values):
     return mean, sum((v - mean) ** 2 for v in values) / (n - 1) / n
 
 rows = [json.loads(line) for line in open(sys.argv[1], encoding="utf-8")]
-minimum_points = float(sys.argv[2]) if len(sys.argv) > 2 else 3
+minimum_points = float(sys.argv[2]) if len(sys.argv) > 2 else 0
 family_p = float(sys.argv[3]) if len(sys.argv) > 3 else 0.01
 rows = [r for r in rows if r.get("switches") and r["id"].startswith("mixed")]  # only the random mixes
 names = list(rows[0]["switches"])
