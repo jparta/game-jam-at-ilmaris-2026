@@ -70,6 +70,8 @@
       middlePreference: clamp01(skill),
       foodRaceChance: clamp01((skill - 0.4) / 0.6), eatWhenShortChance: clamp01((skill - 0.5) / 0.5), killCutChance: clamp01((skill - 0.6) / 0.4),
       defenceChance: 0.9 * clamp01((skill - 0.7) / 0.3), wrapSightChance: clamp01((skill - 0.7) / 0.3), lengthCap: Infinity, lengthCapHunts: true, foodRaceMargin: 0.8, crowdCostPixels: 0, cutNearHead: false,
+      shedAbove: Infinity, carefulWithComputers: false, huntWhenCrowded: false, finishLast: false, keepFromHeadsPixels: 0,
+      avoidHeadPaths: false, circleWhenUnsafe: false, keepFromEdgesPixels: 0, steadyHands: false, calm: true,
       secondsUntilDecision: 0, direction: 0, tapping: false,
       heldKey: null, secondsUntilRelease: 0, secondsUntilNextTap: 0, aimError: 0,
     };
@@ -125,77 +127,136 @@
     return threat;
   }
 
+  // The hypothesis switches (asked for by the human, 2026-11-30): each is [traits when off, traits when on].
+  // options.randomSwitches turns each on or off at random (half the games each) for every game; the game's
+  // result then says which were on. options.switches sets them by name instead ({ name: 0 or 1 }).
+  const HYPOTHESIS_SWITCHES = {
+    lengthControl: [{ lengthCap: Infinity }, { lengthCap: 200, lengthCapHunts: false }], // 1: stops eating above about 200
+    sheddingLength: [{ shedAbove: Infinity }, { shedAbove: 250 }], // 2: cuts itself on purpose above about 250
+    selfCutTiming: [{ carefulWithComputers: false }, { carefulWithComputers: true }], // 3: more careful of its own body while computer snakes are on the board
+    eatingWhenShort: [{ eatWhenShortChance: 0 }, { eatWhenShortChance: 1 }], // 4
+    foodRace: [{ foodRaceChance: 0 }, { foodRaceChance: 1 }], // 5: skips food a computer snake clearly reaches first
+    closeFoodRace: [{ foodRaceMargin: 0.8 }, { foodRaceMargin: 1.2 }], // 6: ... or just after it (only matters with 5)
+    avoidingCrowds: [{ crowdCostPixels: 0 }, { crowdCostPixels: 150 }], // 7
+    huntingMore: [{}, { huntChance: 1 }], // 8: off = hunting as often as its skill
+    cuttingToKill: [{ killCutChance: 0 }, { killCutChance: 1 }], // 9: hunts the shortest computer snake
+    cuttingNearHead: [{ cutNearHead: false }, { cutNearHead: true }], // 10
+    huntingWhenCrowded: [{ huntWhenCrowded: false }, { huntWhenCrowded: true }], // 11: hunts only with 3 or more computer snakes
+    finishingTheLast: [{ finishLast: false }, { finishLast: true }], // 12: goes for the last computer snake
+    defence: [{ defenceChance: 0 }, { defenceChance: 1 }], // 13
+    headDistance: [{ keepFromHeadsPixels: 0 }, { keepFromHeadsPixels: 100 }], // 14: turns away from computer heads within 100 px
+    notCrossingInFront: [{ avoidHeadPaths: false }, { avoidHeadPaths: true }], // 15: path check avoids computer heads' next 0.5 s
+    circling: [{ circleWhenUnsafe: false }, { circleWhenUnsafe: true }], // 16: circles when every food has a computer head near it
+    middlePreference: [{ middlePreference: 0 }, { middlePreference: 1 }], // 17
+    edgeDistance: [{ keepFromEdgesPixels: 0 }, { keepFromEdgesPixels: 120 }], // 18: heads for the middle when within 120 px of an edge
+    wrapSight: [{ wrapSightChance: 0 }, { wrapSightChance: 1 }], // 19
+    steadyHands: [{ steadyHands: false }, { steadyHands: true }], // 20: decides 1.6 x less often when no computer head is within 200 px
+  };
+
   function decide(bot, player) {
     bot.aimError = (Math.random() * 2 - 1) * bot.aimErrorRadians;
     const turningRadius = currentSnakeSpeed(player) / (degreesToRadians(settings.playerTurnRateDegreesPerSecond) * 4);
     const targets = [];
     const acrossWrap = Math.random() < bot.wrapSightChance;
     const delta = (from, to, size) => (acrossWrap ? wrappedDelta(to - from, size) : to - from);
-    // Defence first: cut the threatening snake just behind its head (its head piece is then shorter than
-    // the starving length and dies).
-    if (Math.random() < bot.defenceChance) {
-      const threat = nearestThreat(player, acrossWrap);
-      if (threat) {
-        // A rough guess, 8 to 28 body points behind the head: a person can't know the exact starving length
-        // (changed from 0.8 x the starving length on 2026-11-30, which was perfect knowledge).
-        const index = Math.min(threat.snake.bodyPoints.length - 1, 8 + Math.floor(Math.random() * 21));
-        targets.push(threat.snake.bodyPoints[index]);
-      }
+    const computers = snakes.filter(snake => snake.controlledBy === "computer" && snake.deadForSeconds === null && snake.bodyPoints.length > 2);
+    const middleOfScreen = { x: viewWidth / 2, y: viewHeight / 2 };
+    const headDistance = snake => Math.hypot(delta(player.headX, snake.headX, viewWidth), delta(player.headY, snake.headY, viewHeight));
+    const nearestHead = computers.length ? computers.reduce((a, b) => (headDistance(a) < headDistance(b) ? a : b)) : null;
+    bot.calm = !nearestHead || headDistance(nearestHead) > 200;
+    // Head distance: turn away from a computer head that is too close.
+    if (bot.keepFromHeadsPixels && nearestHead && headDistance(nearestHead) < bot.keepFromHeadsPixels) {
+      const awayX = -delta(player.headX, nearestHead.headX, viewWidth), awayY = -delta(player.headY, nearestHead.headY, viewHeight);
+      const length = Math.hypot(awayX, awayY) || 1;
+      targets.push({ x: player.headX + awayX / length * 200, y: player.headY + awayY / length * 200 });
     }
-    // Hunting: with a chance equal to its skill, a decision targets the middle of the nearest computer
-    // snake's body (cutting it gives length, and it is how computer snakes are cleared), else food.
+    // Edge distance: head for the middle when close to an edge.
+    const edge = bot.keepFromEdgesPixels;
+    if (!targets.length && edge && (player.headX < edge || player.headX > viewWidth - edge || player.headY < edge || player.headY > viewHeight - edge)) targets.push(middleOfScreen);
+    // Defence: cut the threatening snake roughly behind its head (8 to 28 body points: a person cannot know
+    // the exact starving length; before 2026-11-30 it used 0.8 x the starving length, perfect knowledge).
+    if (!targets.length && Math.random() < bot.defenceChance) {
+      const threat = nearestThreat(player, acrossWrap);
+      if (threat) targets.push(threat.snake.bodyPoints[Math.min(threat.snake.bodyPoints.length - 1, 8 + Math.floor(Math.random() * 21))]);
+    }
+    // Shedding length: curl into a tight circle (hard turn one way), so the head meets its own body.
+    if (!targets.length && player.bodyPoints.length > bot.shedAbove) { bot.direction = 1; bot.tapping = true; return; }
+    // Finishing the last one.
+    if (!targets.length && bot.finishLast && computers.length === 1) targets.push(computers[0].bodyPoints[Math.floor(computers[0].bodyPoints.length / 2)]);
+    // Hunting: a share of decisions targets a computer snake's body (cutting gives length, and it is how
+    // computer snakes are cleared), else food.
     const short = player.bodyPoints.length < 2 * settings.minimumLivingBodyPointCount + 40;
     const holdsBack = short && Math.random() < bot.eatWhenShortChance;
-    if (!targets.length && !holdsBack && Math.random() < bot.huntChance) {
-      let computers = snakes.filter(snake => snake.controlledBy === "computer" && snake.deadForSeconds === null && snake.bodyPoints.length > 2);
-      if (computers.length && Math.random() < bot.killCutChance) {
-        const shortest = Math.min(...computers.map(snake => snake.bodyPoints.length));
-        computers = computers.filter(snake => snake.bodyPoints.length === shortest);
+    const huntChance = bot.huntWhenCrowded ? (computers.length >= 3 ? 1 : 0) : bot.huntChance;
+    if (!targets.length && !holdsBack && Math.random() < huntChance) {
+      let hunted = computers;
+      if (hunted.length && Math.random() < bot.killCutChance) {
+        const shortest = Math.min(...hunted.map(snake => snake.bodyPoints.length));
+        hunted = hunted.filter(snake => snake.bodyPoints.length === shortest);
       }
-      for (const snake of computers) {
+      for (const snake of hunted) {
         const index = bot.cutNearHead ? Math.min(snake.bodyPoints.length - 1, 8 + Math.floor(Math.random() * 21)) : Math.floor(snake.bodyPoints.length / 2);
         targets.push(snake.bodyPoints[index]);
       }
     }
+    // Length control: no eating above the cap; goes for computer snakes (lengthCapHunts) or the middle.
     if (!targets.length && player.bodyPoints.length > bot.lengthCap) {
-      if (bot.lengthCapHunts) for (const snake of snakes) if (snake.controlledBy === "computer" && snake.deadForSeconds === null && snake.bodyPoints.length > 2) targets.push(snake.bodyPoints[Math.floor(snake.bodyPoints.length / 2)]);
-      if (!targets.length) targets.push({ x: viewWidth / 2, y: viewHeight / 2 });
+      if (bot.lengthCapHunts) for (const snake of computers) targets.push(snake.bodyPoints[Math.floor(snake.bodyPoints.length / 2)]);
+      if (!targets.length) targets.push(middleOfScreen);
     }
+    let foodTargets = false;
     if (!targets.length) {
-      // Food race: skip food that a computer snake's head is clearly closer to (in time).
+      foodTargets = true;
+      // Food race: skip food that a computer snake's head gets to sooner (in time, by the margin).
       const racing = Math.random() < bot.foodRaceChance;
       const playerSpeed = currentSnakeSpeed(player);
       for (const food of foods) {
         if (racing) {
           const playerSeconds = Math.hypot(delta(player.headX, food.x, viewWidth), delta(player.headY, food.y, viewHeight)) / playerSpeed;
-          const lost = snakes.some(snake => snake.controlledBy === "computer" && snake.deadForSeconds === null
-            && Math.hypot(delta(snake.headX, food.x, viewWidth), delta(snake.headY, food.y, viewHeight)) / currentSnakeSpeed(snake) < bot.foodRaceMargin * playerSeconds);
+          const lost = computers.some(snake => Math.hypot(delta(snake.headX, food.x, viewWidth), delta(snake.headY, food.y, viewHeight)) / currentSnakeSpeed(snake) < bot.foodRaceMargin * playerSeconds);
           if (lost) continue;
         }
         targets.push(food);
       }
       if (!targets.length) targets.push(...foods);
     }
+    const headsNear = point => computers.filter(snake => Math.hypot(delta(point.x, snake.headX, viewWidth), delta(point.y, snake.headY, viewHeight)) < 150).length;
+    // Circling: when every food has a computer head near it, circle (gentle presses one way) and wait.
+    if (foodTargets && bot.circleWhenUnsafe && computers.length && targets.every(food => headsNear(food) > 0)) {
+      bot.direction = 1; bot.tapping = false;
+      return;
+    }
     let best = null;
     for (const food of targets) {
       const dx = delta(player.headX, food.x, viewWidth), dy = delta(player.headY, food.y, viewHeight);
       const angle = Math.atan2(Math.sin(Math.atan2(dy, dx) - player.headingRadians), Math.cos(Math.atan2(dy, dx) - player.headingRadians));
       const fromMiddle = Math.hypot(food.x - viewWidth / 2, food.y - viewHeight / 2);
-      let crowd = 0;
-      if (bot.crowdCostPixels) for (const snake of snakes) if (snake.controlledBy === "computer" && snake.deadForSeconds === null && Math.hypot(delta(food.x, snake.headX, viewWidth), delta(food.y, snake.headY, viewHeight)) < 150) crowd++;
+      const crowd = bot.crowdCostPixels ? headsNear(food) : 0;
       const cost = Math.hypot(dx, dy) + turningRadius * Math.abs(angle) + bot.middlePreference * fromMiddle + bot.crowdCostPixels * crowd;
       if (!best || cost < best.cost) best = { cost, angle };
     }
     const angle = best ? best.angle + bot.aimError : 0;
     const wanted = Math.abs(angle) < 0.1 ? 0 : Math.sign(angle);
-    const clearance = SNAKE_THICKNESS_PIXELS * 1.5;
-    const points = obstaclePoints(player, bot.lookAheadPixels + clearance);
+    // Self-cut timing: more careful of its own body while computer snakes are on the board.
+    const careful = bot.carefulWithComputers && computers.length ? 1.5 : 1;
+    const clearance = SNAKE_THICKNESS_PIXELS * 1.5 * careful, lookAhead = bot.lookAheadPixels * careful;
+    const points = obstaclePoints(player, lookAhead + clearance);
+    // Not crossing in front: computer heads' straight paths for the next 0.5 s count as obstacles.
+    if (bot.avoidHeadPaths) {
+      for (const snake of computers) {
+        const travel = currentSnakeSpeed(snake) * 0.5, cos = Math.cos(snake.headingRadians), sin = Math.sin(snake.headingRadians);
+        for (let ahead = 0; ahead <= travel; ahead += 10) {
+          const dx = delta(player.headX, snake.headX + cos * ahead, viewWidth), dy = delta(player.headY, snake.headY + sin * ahead, viewHeight);
+          if (dx * dx + dy * dy < (lookAhead + clearance) ** 2) points.push([dx, dy]);
+        }
+      }
+    }
     // A hard turn while tapping: about 4 times the base rate, as radians per pixel travelled.
     const hardCurvature = degreesToRadians(settings.playerTurnRateDegreesPerSecond) * 4 / currentSnakeSpeed(player);
     const options = wanted === 0 ? [0, 1, -1] : [wanted, 0, -wanted];
     let chosen = null;
     for (const direction of options) {
-      const hitAt = distanceToFirstHit(points, player.headingRadians, direction * hardCurvature, bot.lookAheadPixels, clearance);
+      const hitAt = distanceToFirstHit(points, player.headingRadians, direction * hardCurvature, lookAhead, clearance);
       if (!chosen || hitAt > chosen.hitAt) chosen = { direction, hitAt };
       if (hitAt === Infinity) break;
     }
@@ -223,7 +284,7 @@
   // One game: returns survival, whether the field got back to zero computer snakes with the player
   // alive (and when), and counts. Ends at the player's death or at the time limit.
   window.playBotGame = (skill, settingsOverride, options = {}) => {
-    const { timeStepSeconds = 1 / 20, secondsLimit = 300, view = [1174, 787], huntChance, botOverrides = {} } = options;
+    const { timeStepSeconds = 1 / 20, secondsLimit = 300, view = [1174, 787], huntChance, botOverrides = {}, randomSwitches = false, switches: fixedSwitches = null } = options;
     settings = { ...settingDefaults(), ...settingsOverride };
     viewWidth = view[0]; viewHeight = view[1];
     gameRecordings.length = 0;
@@ -231,6 +292,14 @@
     restartSession();
     // For tests: options.huntChance and options.botOverrides (any of the bot's traits) override the skill's.
     const bot = Object.assign(makeBot(skill, huntChance), botOverrides);
+    let switches = null;
+    if (randomSwitches || fixedSwitches) {
+      switches = {};
+      for (const [name, [off, on]] of Object.entries(HYPOTHESIS_SWITCHES)) {
+        switches[name] = fixedSwitches ? (fixedSwitches[name] ? 1 : 0) : (Math.random() < 0.5 ? 1 : 0);
+        Object.assign(bot, switches[name] ? on : off);
+      }
+    }
     computerFoodEaten = 0; computerSelfCuts = 0; loneComputerSelfCuts = 0;
     let computerSnakeSeconds = 0, loneComputerSeconds = 0, maximumPlayerLength = 0;
     let firstComputerSeconds = null, zeroAgainSeconds = null, playerSelfCuts = 0, playerCutByComputer = 0, computerCutByPlayer = 0, maximumComputers = 0, foodEaten = 0;
@@ -242,7 +311,7 @@
       if (!player) break;
       maximumPlayerLength = Math.max(maximumPlayerLength, player.bodyPoints.length);
       bot.secondsUntilDecision -= timeStepSeconds;
-      if (bot.secondsUntilDecision <= 0) { decide(bot, player); bot.secondsUntilDecision = bot.reactionSeconds * (0.7 + Math.random() * 0.6); }
+      if (bot.secondsUntilDecision <= 0) { decide(bot, player); bot.secondsUntilDecision = bot.reactionSeconds * (0.7 + Math.random() * 0.6) * (bot.steadyHands && bot.calm ? 1.6 : 1); }
       driveKeys(bot, timeStepSeconds);
       simulatedMilliseconds += timeStepSeconds * 1000;
       update(timeStepSeconds);
@@ -267,7 +336,7 @@
     const diedAt = events.find(([, kind]) => kind === "player-died");
     const cutAtDeath = diedAt && events.find(([seconds, kind]) => (kind === "player-cut-by-computer" || kind === "player-cut-self") && Math.abs(seconds - diedAt[0]) < 0.01);
     const deathCause = player ? "alive" : cutAtDeath ? cutAtDeath[1] : "starved";
-    return { deathCause, survivedSeconds, alive: !!player, firstComputerSeconds, zeroAgainSeconds, playerSelfCuts, playerCutByComputer, computerCutByPlayer, maximumComputers, foodEaten, computerFoodEaten, computerSelfCuts, computerSnakeSeconds, loneComputerSeconds, loneComputerSelfCuts, maximumPlayerLength };
+    return { deathCause, survivedSeconds, alive: !!player, firstComputerSeconds, zeroAgainSeconds, playerSelfCuts, playerCutByComputer, computerCutByPlayer, maximumComputers, foodEaten, computerFoodEaten, computerSelfCuts, computerSnakeSeconds, loneComputerSeconds, loneComputerSelfCuts, maximumPlayerLength, switches };
   };
   return "bot ready";
 })();
