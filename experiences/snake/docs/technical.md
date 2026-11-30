@@ -261,3 +261,31 @@ At the same length at the first self-cut, the top bot still has more computer sn
 Self-check for a rut: five rounds have changed only the bot. Round 6 changes the game instead: twelve game settings, each switched in a random half of the games, with the plain bot (no switches) at skills 0.2, 0.45, 0.7, 0.85 and 1.0, 50,000 games each, food every 0.75 s by default. The settings and their two values: share lost at a cut 0.1 / 0.25; starves below 15 / 30 body points; length per food 20 / 14; shrinking 3 / 4.5 body points a second; speed gain 75 / 40 per minute; extra food per additional snake 2 / 1; food on screen 6 / 8; most turn rate from tapping 8 / 5 x; new snake's grace 0.5 / 1 s; computer turn rate 50 / 40 degrees a second; seconds between food spawns 0.75 / 1; pause after cutting 0.05 / 0.5 s. The harness takes these as options.settingSwitches and reports them with the switches.
 
 Tap speed in the human's recordings (snake-recordings-2026-11-30-16-46-32.json, 837 presses less than 0.4 s after the last press of the same key): median 0.158 s between presses, the fastest quarter 0.133 s or less, the fastest tenth 0.117 s or less; presses last 0.066 s (median), and none was held longer than 0.4 s. The bot taps every 0.168 s at skill 0.7, 0.144 s at 0.85 and 0.12 s at 1.0 (each with random variation). So the top bot taps all the time about as fast as the human's fastest tenth, and the human's median is between the bot's 0.7 and 0.85.
+
+#### Round 6 results (250,000 games, 50,000 per skill, 1/30 s, food every 0.75 s, the plain bot; analysed 01:16)
+
+Base shares (all twelve settings at random): cleared 0% / 3% / 16% / 21% / 26% at skills 0.2 / 0.45 / 0.7 / 0.85 / 1.0. With food every 0.75 s the top bot now clears more than 0.85 and 0.7 (in round 5, with 0.5 s and the same plain traits, 1.0 was the lowest). Points are share with the changed value minus share with the default, in percentage points.
+
+Settings that move the weak and the strong in opposite directions (the length economy):
+- 14 body points per food instead of 20: grew -24 at 0.45 and -38 at 0.7; cleared -5.2 at 0.45, -11.9 at 0.7, -2.5 at 0.85, but +8.0 at 1.0.
+- Shrinking 4.5 instead of 3 body points a second: much the same pattern (cleared -4.7 / -12.6 / -6.1 / +4.6 at 0.45 / 0.7 / 0.85 / 1.0).
+- Both at once at 0.85: cleared -11.6 beyond the two alone.
+- This fits the earlier mechanism: a shorter snake at the first self-cut makes fewer, shorter computer snakes, which helps the top bot. The weaker bots need the length to grow at all.
+
+Settings that help the middle and top and do nothing measurable for the weak (they make computer snakes fewer or weaker):
+- Starves below 30 instead of 15 body points: cleared +6.5 at 0.85, +10.9 at 1.0, -1.0 at 0.7 (not significant), -0.8 at 0.45; cut a computer snake -10 to -16 at 0.7-1.0, because short pieces die.
+- Share lost at a cut 0.25 instead of 0.1: cleared +5.2 at 0.85, +9.3 at 1.0, +1.0 at 0.7 (not significant).
+- Computer turn rate 40 instead of 50 degrees a second: cleared +2.8 / +4.1 / +7.9 at 0.7 / 0.85 / 1.0; seconds with computer snakes +8 to +17.
+- New snake's grace 1 s instead of 0.5 s: cleared +2.0 / +3.1 / +2.7 at 0.7 / 0.85 / 1.0.
+
+Settings that help the weak:
+- 8 food on screen instead of 6: grew +7.4 at 0.45 and +9.1 at 0.7; cleared +2.1 / +2.8 at 0.45 / 0.7; nothing at 0.85, -1.8 (not significant) at 1.0.
+
+Others:
+- Speed gain 40 instead of 75 per minute: cleared -2.7 at 0.85, -5.7 at 1.0; cut itself +3.0 / +4.9 at 0.45 / 0.7.
+- Most turn rate from tapping 5 x instead of 8 x: small losses (cleared -1.3 at 0.7 not significant; lasted 30 s -1.9 / -2.2 at 0.7 / 1.0). This is not the same as the bot tapping slower in round 5.
+- Pause after cutting 0.5 s instead of 0.05 s: cleared -2.3 at 0.85, -3.4 at 1.0.
+- Food every 1 s instead of 0.75 s: cleared +1.8 at 1.0 only.
+- Extra food per additional snake 1 instead of 2: no effect at any skill.
+
+Round 7 (designed from this) starts from the helpful values (share lost at a cut 0.25, starving below 30, computer turn rate 40, grace 1 s, 8 food on screen) and tests going further with each (0.4, 45, 30, 2 s, 10). It also tests more length for the weak (26 per food, shrinking 2), a faster speed gain (110), no pause after cutting, and three computer-snake steering settings: most turn rate from tapping 4 x instead of 6 x, aiming off the food by up to 25 instead of 15 degrees, and starting to tap within 150 instead of 250 px. Each is switched in a random half of the games, at 0.2-1.0, 50,000 games each.
