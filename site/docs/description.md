@@ -9,7 +9,7 @@ The experience picker is a path. You unlock the visuals of, and access to, the n
 The path goes in this order: Snake, Map of Meaning, Unity, Vantage.
 
 The objectives:
-- Snake: reach a length equal to the diagonal of the canvas.
+- Snake: split a computer snake for the first time, after reaching a length equal to the diagonal of the canvas.
 - Map of Meaning: check out the graphs for three words in total, not necessarily in one game.
 - Unity: discover min(3, number of scenarios) scenarios, not necessarily in one game.
 - Vantage has no objective.
@@ -17,6 +17,8 @@ The objectives:
 The objectives are secret: nothing tells the exper what they are.
 
 When an objective is completed, the experience gets a momentary splash of gold color: in Snake on the snake, in Map of Meaning on the word, and in Unity on the dots.
+
+In Snake, reaching the diagonal length first gives the snake a momentary splash of silver, so the exper sees they are progressing and that there is more to do; splitting the first computer snake after that gives the gold splash. Each splash happens only once.
 
 When the exper comes back to the selection screen after completing an objective, the next square's color changes along a simple curve, and its thumbnail fades in.
 
