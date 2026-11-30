@@ -213,3 +213,27 @@ Base shares, all mixes together: skill 0.4 grew 28%, cleared 2%; 0.7 grew 76%, l
 Calibration against the human's 9 games (their settings, 360 games per skill), at 1/60 s: bot 0.7 food 16.4 (human 16.4), computer snakes cut 2.8 (3.9), cut by computers 1.9 (2.8); bot 0.8: 18.7, 3.3, 2.2; bot 0.9: 20.1, 3.7, 2.5. Survival after the first computer snake (median): every bot skill is below the human (bots 13-23 s, the human 23.5 s); lasting 30 s: bots 11-22%, the human 25%. At 1/30 s the numbers are close to these. Lengths: the human's longest snake per game has a median of 207 body points (bot 0.8: 204, bot 1.0: 294), and while computer snakes are on the board the human's snake averages about 102 body points. So the human seems to keep shorter in the computer-snake phase, which is what length control does.
 
 Round 3 (designed from this): four cap levels (175, 150, 125, 100, from two switches), a cap only while computer snakes are on the board, defence, retreating from crowds, 40 px from the edges, wrap sight, middle preference at 0.4 strength, cutting near tails, and new: hunting from behind (only computer snakes whose heads point away), hunting the longest, preferring targets ahead (turning counts 3 x), hunting only when longer than 150. Five skills (0.2, 0.45, 0.7, 0.85, 1.0), 30,000 games each, 1/30 s. The bot now also reports its mean length while computer snakes are on the board.
+
+#### Round 3 results (150,000 games, 30,000 per skill, skills 0.2 / 0.45 / 0.7 / 0.85 / 1.0, 1/30 s; analysed 23:47)
+
+The main finding: keeping the snake short works when the cap holds from the start, not when it holds only while computer snakes are on the board. Games where the cap held all the time, by cap (cap-levels.py; about 1,900 games per cell, the rest "no cap"):
+
+| Skill | No cap: cleared | Cap 175 | Cap 150 | Cap 125 | Cap 100 |
+|---|---|---|---|---|---|
+| 0.45 | 13.7% | 5.3% | 2.7% | 0.4% | 0.1% |
+| 0.7 | 15.8% | 21.4% | 30.8% | 22.9% | 4.3% |
+| 0.85 | 7.6% | 13.5% | 20.8% | 21.1% | 4.2% |
+| 1.0 | 4.5% | 16.5% | 18.5% | 9.3% | 1.0% |
+
+Lasted 30 s after the first computer snake at 1.0: no cap 13.9%, cap 150 30.8%. Most computer snakes at once at 1.0: no cap 6.7, cap 150 3.6. A cap only while computer snakes are on the board gives the same as no cap (cleared at 1.0 4.5% vs 4.3%). So what matters seems to be how long the snake is when it first cuts itself, which decides how many computer snakes there are and how long they are; not how long it is while they are around. Below a cap of 125 the snake is rarely long enough to cut itself at all. At 0.45 every cap hurts: weak players need the length.
+
+Other findings (Holm, every skill tested):
+- Preferring targets ahead (turning counts 3 x in a target's cost) is the strongest help for weak players: grew +9.9 at 0.2, +33.4 at 0.45 (cleared +8.0), but hurts the top (cleared -5.8 at 0.7, -1.6 at 0.85).
+- Wrap sight again helps weak players (grew +6.2 at 0.2, +10.1 at 0.45, cleared +3.4) and not strong ones (lasted 30 s -2.5 at 0.7).
+- Keeping 40 px from the edges: hurts weak players (grew -11.6 at 0.45), helps 0.7 (cleared +2.1, lasted 30 s +2.3).
+- Defence: found for the first time, at 0.7-1.0: cut a computer snake +2.5 to +4.6, lasted 30 s +2.1 to +2.5 (0.85, 1.0); clearing +0.2 to +0.6, not significant.
+- Retreating from crowds: lasted 30 s +3.5 / +4.1 / +1.9 (0.7 / 0.85 / 1.0), no effect on clearing (the third round in a row).
+- Hunting only when longer than 150: harmful (cut a computer snake -8, cleared -1.7 to -2.1 at 0.7-1.0).
+- No effect: hunting from behind, hunting the longest, cutting near the tail (small mixed effects).
+
+Round 4 (designed from this) tests the mechanism, with the cap at 150: a cap only before the first computer snake appears; at the cap, curling to cut itself instead of heading for the middle; curling to cut itself at 120 when the board is empty. Kept: defence, retreating, 40 px from the edges, wrap sight, middle preference (0.4), preferring targets ahead. The bot now also reports its length at its first self-cut.
