@@ -28,3 +28,8 @@
 - **Tooling.** Decided by the human: plain files, no build step.
 
 - **Squares instead of bubbles.** Decided by the human: the selection page shows squares, slightly offset, in a path-like formation, with no chasing. The agent made an opened experience grow out of its square to fill the screen (from the earlier bubble decision). First version: site/src/index.html. Thumbnails and objective reporting are not built yet; only Snake is unlocked, and "?unlock-all" in the address unlocks everything for playtesting.
+- **2026-11-30 — Who counts objective progress.** Decided by the human, for modularity: each experience keeps its own count in the browser and sends the site one message when its objective is done. The site stores only which experiences are unlocked.
+- **2026-11-30 — Objective done.** Decided by the human: a momentary gold splash in the experience (Snake: the snake; Map of Meaning: the word; Unity: the dots).
+- **2026-11-30 — Learning the objectives.** Decided by the human: the objectives are secret.
+- **2026-11-30 — Newly unlocked square.** Decided by the human: its color changes along a simple curve and its thumbnail fades in.
+- **2026-11-30 — Reading of the objectives.** Agreed by the human: Snake counts the player's own snake's length along its body (body points × 4 px) against the screen's diagonal at that moment; computer snakes don't count. Map of Meaning counts a word once its network starts (a word that isn't found doesn't count), and the same word only once. Unity counts a scenario when its dots start moving.
