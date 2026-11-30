@@ -4,7 +4,7 @@
 // Every game is one line in results.jsonl: { id, skill, ...result }. Progress goes to stdout.
 // The local server must be running (the "jam-site" configuration, port 5173).
 import { spawn } from "node:child_process";
-import { readFileSync, appendFileSync, mkdtempSync } from "node:fs";
+import { readFileSync, appendFileSync, mkdtempSync, existsSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -12,6 +12,12 @@ import { fileURLToPath } from "node:url";
 const [jobsPath, resultsPath, workerArgument, pageUrlArgument] = process.argv.slice(2);
 const workerCount = Number(workerArgument || 8);
 const pageUrl = pageUrlArgument || "http://localhost:5173/experiences/snake/src/prototype.html?controls=hidden";
+// Never overwrite or mix into earlier results (2026-11-30, after a partial run's results were lost):
+// a results file that already has content is refused; pick a new name.
+if (existsSync(resultsPath) && statSync(resultsPath).size > 0) {
+  console.log(`${resultsPath} already has results; give a new file name.`);
+  process.exit(1);
+}
 const harness = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "bot-harness.js"), "utf8");
 const jobs = JSON.parse(readFileSync(jobsPath, "utf8"));
 const GAMES_PER_CALL = 4;

@@ -8,7 +8,13 @@
 //     (the human's median);
 //   look-ahead: how far ahead it watches for bodies (50 to 260 px);
 //   aim error: random error in its aim at food (± 30 to ± 3 degrees);
-//   hunting: the chance that a decision goes after a computer snake's body instead of food (0 to 1).
+//   hunting: the chance that a decision goes after a computer snake's body instead of food (0 to 1);
+//   defence: the chance that it notices a computer snake heading for its body and cuts that snake just
+//     behind its head, so the head piece is too short to live (0 to 0.9);
+//   staying in the middle: how much it prefers targets near the middle of the screen (0 to 1 x the
+//     target's distance from the middle added to its cost; the human found staying in the middle helps).
+// Wraparound (2026-11-30): like a person, it judges targets and threats by where they are on screen,
+// not by the shorter way across an edge; only its own body's path check knows about wrapping.
 // Decision: it aims at the food with the least (distance + turning radius x angle) and checks its path
 // for bodies (see decide below).
 // Clock: performance.now is replaced by a simulated clock, so the game's real-clock key timing
@@ -17,21 +23,32 @@
   let simulatedMilliseconds = 0;
   // How well the computer snakes do (added 2026-11-30): food they eat, and how often one cuts itself
   // (its new piece is a mutated child). Counted by wrapping the game's own functions.
-  let computerFoodEaten = 0, computerSelfCuts = 0;
+  // A lone computer snake's self-cuts are counted apart (when exactly one computer snake is alive), since
+  // that is when it matters whether it can still grow and make a child (asked for by the human).
+  let computerFoodEaten = 0, computerSelfCuts = 0, loneComputerSelfCuts = 0;
   const originalEatFood = eatFood, originalSplitSnakeAt = splitSnakeAt;
   eatFood = snake => { const before = foods.length; originalEatFood(snake); if (snake.controlledBy === "computer") computerFoodEaten += before - foods.length; };
-  splitSnakeAt = (snake, hitIndex, cutter) => { if (snake === cutter && snake.controlledBy === "computer") computerSelfCuts++; originalSplitSnakeAt(snake, hitIndex, cutter); };
+  splitSnakeAt = (snake, hitIndex, cutter) => {
+    if (snake === cutter && snake.controlledBy === "computer") {
+      computerSelfCuts++;
+      if (snakes.filter(other => other.controlledBy === "computer" && other.deadForSeconds === null).length === 1) loneComputerSelfCuts++;
+    }
+    originalSplitSnakeAt(snake, hitIndex, cutter);
+  };
   performance.now = () => simulatedMilliseconds;
   window.requestAnimationFrame = () => 0;
   const lerp = (low, high, share) => low + (high - low) * share;
   const press = (key, down) => window.dispatchEvent(new KeyboardEvent(down ? "keydown" : "keyup", { key }));
   const wrappedDelta = (delta, size) => ((delta % size) + size * 1.5) % size - size / 2;
 
-  function makeBot(skill) {
+  function makeBot(skill, huntChanceOverride) {
     return {
-      reactionSeconds: lerp(0.45, 0.10, skill), tapIntervalSeconds: lerp(0.28, 0.12, skill),
-      lookAheadPixels: lerp(50, 260, skill), aimErrorRadians: lerp(30, 3, skill) * Math.PI / 180,
-      huntChance: skill, holdSeconds: 0.066, secondsUntilDecision: 0, direction: 0, tapping: false,
+      // Skill above 1 extends the same lines, within human-like limits (fastest reaction 0.06 s, fastest
+      // taps 0.08 s apart, no aim error below 0); hunting can't exceed every decision.
+      reactionSeconds: Math.max(0.06, lerp(0.45, 0.10, skill)), tapIntervalSeconds: Math.max(0.08, lerp(0.28, 0.12, skill)),
+      lookAheadPixels: lerp(50, 260, skill), aimErrorRadians: Math.max(0, lerp(30, 3, skill)) * Math.PI / 180,
+      huntChance: huntChanceOverride ?? Math.min(1, skill), holdSeconds: 0.066,
+      defenceChance: Math.min(0.9, Math.max(0, lerp(0, 0.9, skill))), middlePreference: Math.min(1, Math.max(0, skill)), secondsUntilDecision: 0, direction: 0, tapping: false,
       heldKey: null, secondsUntilRelease: 0, secondsUntilNextTap: 0, aimError: 0,
     };
   }
@@ -64,13 +81,43 @@
   // The bot picks the way it wants to turn (toward its target, or straight on a small angle), then checks
   // that path, and going straight and the other way, for its own body within its look-ahead. It takes the
   // first clear one in that order, or, if none is clear, the one that hits furthest away.
+  // The computer snake whose head is heading for the player's body soonest, if any: its head's straight
+  // path for the next 0.6 s comes within 2.5 snake widths of a body point (judged on screen, no wrapping).
+  function nearestThreat(player) {
+    const reach = SNAKE_THICKNESS_PIXELS * 2.5;
+    let threat = null;
+    for (const snake of snakes) {
+      if (snake.controlledBy !== "computer" || snake.deadForSeconds !== null) continue;
+      const travel = currentSnakeSpeed(snake) * 0.6, cos = Math.cos(snake.headingRadians), sin = Math.sin(snake.headingRadians);
+      for (let ahead = 10; ahead <= travel && (!threat || ahead < threat.ahead); ahead += 10) {
+        const x = snake.headX + cos * ahead, y = snake.headY + sin * ahead;
+        let hit = false;
+        for (let index = BODY_POINTS_IGNORED_NEAR_HEAD; index < player.bodyPoints.length; index += 2) {
+          const point = player.bodyPoints[index];
+          if ((point.x - x) ** 2 + (point.y - y) ** 2 < reach * reach) { hit = true; break; }
+        }
+        if (hit) { threat = { snake, ahead }; break; }
+      }
+    }
+    return threat;
+  }
+
   function decide(bot, player) {
     bot.aimError = (Math.random() * 2 - 1) * bot.aimErrorRadians;
     const turningRadius = currentSnakeSpeed(player) / (degreesToRadians(settings.playerTurnRateDegreesPerSecond) * 4);
+    const targets = [];
+    // Defence first: cut the threatening snake just behind its head (its head piece is then shorter than
+    // the starving length and dies).
+    if (Math.random() < bot.defenceChance) {
+      const threat = nearestThreat(player);
+      if (threat) {
+        const index = Math.min(threat.snake.bodyPoints.length - 1, Math.max(0, Math.floor(settings.minimumLivingBodyPointCount * 0.8)));
+        targets.push(threat.snake.bodyPoints[index]);
+      }
+    }
     // Hunting: with a chance equal to its skill, a decision targets the middle of the nearest computer
     // snake's body (cutting it gives length, and it is how computer snakes are cleared), else food.
-    const targets = [];
-    if (Math.random() < bot.huntChance) {
+    if (!targets.length && Math.random() < bot.huntChance) {
       for (const snake of snakes) {
         if (snake.controlledBy !== "computer" || snake.deadForSeconds !== null) continue;
         const middle = snake.bodyPoints[Math.floor(snake.bodyPoints.length / 2)];
@@ -80,9 +127,10 @@
     if (!targets.length) targets.push(...foods);
     let best = null;
     for (const food of targets) {
-      const dx = wrappedDelta(food.x - player.headX, viewWidth), dy = wrappedDelta(food.y - player.headY, viewHeight);
+      const dx = food.x - player.headX, dy = food.y - player.headY; // on screen, no wrapping
       const angle = Math.atan2(Math.sin(Math.atan2(dy, dx) - player.headingRadians), Math.cos(Math.atan2(dy, dx) - player.headingRadians));
-      const cost = Math.hypot(dx, dy) + turningRadius * Math.abs(angle);
+      const fromMiddle = Math.hypot(food.x - viewWidth / 2, food.y - viewHeight / 2);
+      const cost = Math.hypot(dx, dy) + turningRadius * Math.abs(angle) + bot.middlePreference * fromMiddle;
       if (!best || cost < best.cost) best = { cost, angle };
     }
     const angle = best ? best.angle + bot.aimError : 0;
@@ -122,15 +170,15 @@
   // One game: returns survival, whether the field got back to zero computer snakes with the player
   // alive (and when), and counts. Ends at the player's death or at the time limit.
   window.playBotGame = (skill, settingsOverride, options = {}) => {
-    const { timeStepSeconds = 1 / 20, secondsLimit = 300, view = [1174, 787] } = options;
+    const { timeStepSeconds = 1 / 20, secondsLimit = 300, view = [1174, 787], huntChance } = options;
     settings = { ...settingDefaults(), ...settingsOverride };
     viewWidth = view[0]; viewHeight = view[1];
     gameRecordings.length = 0;
     for (const input of Object.values(playerTurnInput)) { input.held = false; input.tapTimesSeconds = []; input.releasedAtSeconds = -Infinity; }
     restartSession();
-    const bot = makeBot(skill);
-    computerFoodEaten = 0; computerSelfCuts = 0;
-    let computerSnakeSeconds = 0, loneComputerSeconds = 0;
+    const bot = makeBot(skill, huntChance); // options.huntChance overrides the skill's hunting, for tests
+    computerFoodEaten = 0; computerSelfCuts = 0; loneComputerSelfCuts = 0;
+    let computerSnakeSeconds = 0, loneComputerSeconds = 0, maximumPlayerLength = 0;
     let firstComputerSeconds = null, zeroAgainSeconds = null, playerSelfCuts = 0, playerCutByComputer = 0, computerCutByPlayer = 0, maximumComputers = 0, foodEaten = 0;
     const steps = Math.round(secondsLimit / timeStepSeconds);
     let step = 0;
@@ -138,6 +186,7 @@
       viewWidth = view[0]; viewHeight = view[1];
       const player = playerSnake();
       if (!player) break;
+      maximumPlayerLength = Math.max(maximumPlayerLength, player.bodyPoints.length);
       bot.secondsUntilDecision -= timeStepSeconds;
       if (bot.secondsUntilDecision <= 0) { decide(bot, player); bot.secondsUntilDecision = bot.reactionSeconds * (0.7 + Math.random() * 0.6); }
       driveKeys(bot, timeStepSeconds);
@@ -159,7 +208,12 @@
     if (bot.heldKey) press(bot.heldKey, false);
     const survivedSeconds = Math.min(secondsLimit, step * timeStepSeconds);
     const player = playerSnake();
-    return { survivedSeconds, alive: !!player, firstComputerSeconds, zeroAgainSeconds, playerSelfCuts, playerCutByComputer, computerCutByPlayer, maximumComputers, foodEaten, computerFoodEaten, computerSelfCuts, computerSnakeSeconds, loneComputerSeconds };
+    // What ended the game: the last cut of the player at the moment it died, or starving.
+    const events = currentGameRecording ? currentGameRecording.events : [];
+    const diedAt = events.find(([, kind]) => kind === "player-died");
+    const cutAtDeath = diedAt && events.find(([seconds, kind]) => (kind === "player-cut-by-computer" || kind === "player-cut-self") && Math.abs(seconds - diedAt[0]) < 0.01);
+    const deathCause = player ? "alive" : cutAtDeath ? cutAtDeath[1] : "starved";
+    return { deathCause, survivedSeconds, alive: !!player, firstComputerSeconds, zeroAgainSeconds, playerSelfCuts, playerCutByComputer, computerCutByPlayer, maximumComputers, foodEaten, computerFoodEaten, computerSelfCuts, computerSnakeSeconds, loneComputerSeconds, loneComputerSelfCuts, maximumPlayerLength };
   };
   return "bot ready";
 })();
