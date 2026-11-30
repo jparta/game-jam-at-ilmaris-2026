@@ -194,3 +194,22 @@ No effect found (at any skill): shedding length (curling to cut itself above 250
 Pairs: most found pairs involve edge distance, steady hands, wrap sight or middle preference (for example, edge distance + wrap sight: cut itself -7 beyond the two alone at 0.7 and 1.0). Hunting when crowded + finishing the last: cut a computer snake +2.4 to +3.3 beyond the two.
 
 Round 2 (designed from this): the harmful, badly built edge distance and steady hands, and the switches with no effect, are left off. Kept: length control (with a lower cap of 150 and hunting above the cap as refinements), finishing the last (with aiming near its head), defence (with a longer 1.2 s look for threats), middle preference (with a weaker 0.4 version), wrap sight (with a version that sees only computer heads across the wraparound), not crossing in front, head distance, careful of its own body, hunting when crowded, cutting to kill. New: keeping 40 px from the edges, retreating to the spot furthest from computer heads when 3 or more are on the board, cutting near a computer snake's tail end, and curling to cut itself when the board is empty and it is longer than 200. 150,000 games at 1/30 s, plus the calibration against the human's 9 games at 1/30 and 1/60 s.
+
+#### Round 2 results (150,000 games, 50,000 per skill, 1/30 s; analysed 23:16)
+
+Base shares, all mixes together: skill 0.4 grew 28%, cleared 2%; 0.7 grew 76%, lasted 30 s 28%, cleared 19%; 1.0 grew 96%, lasted 30 s 19%, cleared 6%.
+
+- Length control is the strongest finding, and the cap matters. Its effect with a cap of 150 and with a cap of 200 (from the switch and its pair with the lower cap): cleared at 1.0 +9.3 points with 150 and +2.5 with 200; at 0.7 +7.5 and +0.3; lasted 30 s at 1.0 +11.1 and +4.5. At 0.4 it hurts (cleared -1.7, cut itself -5.9): weak players need the length to cut themselves at all.
+- Replicated from round 1 (harmful): head distance (cleared -2.5 at 0.7, -1.6 at 1.0), not crossing in front (-2.6, -1.4), careful of its own body (cut a computer snake -9.3 at 1.0), hunting only when crowded (cut a computer snake -4.5, -5.7).
+- Finishing the last computer snake: cut a computer snake +7.8 (0.7), +6.1 (1.0), still no clear effect on clearing (+0.7, +0.3). Aiming near its head adds nothing.
+- Middle preference: hurts growing at every skill (-18.8 at 0.4, -5.7 at 0.7, -1.9 at 1.0); a weaker version (0.4 of the strength) recovers about half. No effect on clearing.
+- Wrap sight: helps skill 0.4 at every step (grew +7.8, cleared +1.2); none above. Seeing only heads across the wraparound adds nothing.
+- Retreating from crowds (3+ computer snakes): lasted 30 s +2.0 (0.7) and +2.1 (1.0), no effect on clearing.
+- Keeping 40 px from the edges: hurts 0.4 (grew -10.4); at 0.7 cleared +1.5 (p 2e-5, not passing).
+- Curling to cut itself when the board is empty: cleared -2.7 at 1.0.
+- Defence: +1.0 to +2.0 points on several steps at 0.7 and 1.0 (p 1e-5 to 3e-3), not passing the correction; the same in round 1. A longer look for threats adds nothing.
+- No effect: cutting to kill, cutting near a tail (lasted 30 s +1.1 at 1.0, p 0.001), hunting above the cap, seeing threats across the wraparound.
+
+Calibration against the human's 9 games (their settings, 360 games per skill), at 1/60 s: bot 0.7 food 16.4 (human 16.4), computer snakes cut 2.8 (3.9), cut by computers 1.9 (2.8); bot 0.8: 18.7, 3.3, 2.2; bot 0.9: 20.1, 3.7, 2.5. Survival after the first computer snake (median): every bot skill is below the human (bots 13-23 s, the human 23.5 s); lasting 30 s: bots 11-22%, the human 25%. At 1/30 s the numbers are close to these. Lengths: the human's longest snake per game has a median of 207 body points (bot 0.8: 204, bot 1.0: 294), and while computer snakes are on the board the human's snake averages about 102 body points. So the human seems to keep shorter in the computer-snake phase, which is what length control does.
+
+Round 3 (designed from this): four cap levels (175, 150, 125, 100, from two switches), a cap only while computer snakes are on the board, defence, retreating from crowds, 40 px from the edges, wrap sight, middle preference at 0.4 strength, cutting near tails, and new: hunting from behind (only computer snakes whose heads point away), hunting the longest, preferring targets ahead (turning counts 3 x), hunting only when longer than 150. Five skills (0.2, 0.45, 0.7, 0.85, 1.0), 30,000 games each, 1/30 s. The bot now also reports its mean length while computer snakes are on the board.
