@@ -35,11 +35,12 @@ def p_value(effect, variance):
     if variance <= 0: return 1.0
     return math.erfc(abs(effect / math.sqrt(variance)) / math.sqrt(2))
 
-def mean_and_variance_of_mean(values):
-    n = len(values)
+def share_and_variance(reached_mask, group_mask):
+    # The measures are yes/no, so a group's share is a count; games are bits in Python integers (fast).
+    n = group_mask.bit_count()
     if n < 2: return 0.0, float("inf")
-    mean = sum(values) / n
-    return mean, sum((v - mean) ** 2 for v in values) / (n - 1) / n
+    share = (reached_mask & group_mask).bit_count() / n
+    return share, share * (1 - share) / (n - 1)
 
 rows = [json.loads(line) for line in open(sys.argv[1], encoding="utf-8")]
 minimum_points = float(sys.argv[2]) if len(sys.argv) > 2 else 0
@@ -49,22 +50,26 @@ names = list(rows[0]["switches"])
 by_skill = defaultdict(list)
 for row in rows: by_skill[row["skill"]].append(row)
 
+def mask(games, test):
+    value = 0
+    for index, game in enumerate(games):
+        if test(game): value |= 1 << index
+    return value
+
 effects = []  # (skill, measure, what, points, p)
 for skill, games in sorted(by_skill.items()):
+    every = (1 << len(games)) - 1
+    on_mask = {name: mask(games, lambda g, name=name: g["switches"][name]) for name in names}
     for measure, reached in MEASURES.items():
-        outcome = [1.0 if reached(g) else 0.0 for g in games]
+        outcome = mask(games, reached)
         for name in names:
-            on = [o for o, g in zip(outcome, games) if g["switches"][name]]
-            off = [o for o, g in zip(outcome, games) if not g["switches"][name]]
-            (m1, v1), (m0, v0) = mean_and_variance_of_mean(on), mean_and_variance_of_mean(off)
-            effect = m1 - m0
-            effects.append((skill, measure, name, 100 * effect, p_value(effect, v1 + v0)))
+            (m1, v1), (m0, v0) = share_and_variance(outcome, on_mask[name]), share_and_variance(outcome, every & ~on_mask[name])
+            effects.append((skill, measure, name, 100 * (m1 - m0), p_value(m1 - m0, v1 + v0)))
         for a, b in combinations(names, 2):
-            cells = {}
-            for both in ((1, 1), (1, 0), (0, 1), (0, 0)):
-                cells[both] = mean_and_variance_of_mean([o for o, g in zip(outcome, games) if (g["switches"][a], g["switches"][b]) == both])
-            effect = (cells[1, 1][0] - cells[1, 0][0] - cells[0, 1][0] + cells[0, 0][0]) / 2
-            variance = sum(v for _, v in cells.values()) / 4
+            A, B = on_mask[a], on_mask[b]
+            cells = [share_and_variance(outcome, group) for group in (A & B, A & ~B & every, ~A & B & every, ~A & ~B & every)]
+            effect = (cells[0][0] - cells[1][0] - cells[2][0] + cells[3][0]) / 2
+            variance = sum(v for _, v in cells) / 4
             effects.append((skill, measure, f"{a} + {b}", 100 * effect, p_value(effect, variance)))
 
 # Holm over the whole table.

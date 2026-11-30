@@ -72,6 +72,8 @@
       defenceChance: 0.9 * clamp01((skill - 0.7) / 0.3), wrapSightChance: clamp01((skill - 0.7) / 0.3), lengthCap: Infinity, lengthCapHunts: true, foodRaceMargin: 0.8, crowdCostPixels: 0, cutNearHead: false,
       shedAbove: Infinity, carefulWithComputers: false, huntWhenCrowded: false, finishLast: false, keepFromHeadsPixels: 0,
       avoidHeadPaths: false, circleWhenUnsafe: false, keepFromEdgesPixels: 0, steadyHands: false, calm: true,
+      lengthCapLow: false, finishNearHead: false, threatSeconds: 0.6, middleScale: 1, wrapThreats: false,
+      retreatWhenCrowded: false, cutNearTail: false, shedWhenEmptyAbove: Infinity,
       secondsUntilDecision: 0, direction: 0, tapping: false,
       heldKey: null, secondsUntilRelease: 0, secondsUntilNextTap: 0, aimError: 0,
     };
@@ -107,12 +109,12 @@
   // first clear one in that order, or, if none is clear, the one that hits furthest away.
   // The computer snake whose head is heading for the player's body soonest, if any: its head's straight
   // path for the next 0.6 s comes within 2.5 snake widths of a body point (judged on screen, no wrapping).
-  function nearestThreat(player, acrossWrap) {
+  function nearestThreat(player, acrossWrap, threatSeconds = 0.6) {
     const reach = SNAKE_THICKNESS_PIXELS * 2.5;
     let threat = null;
     for (const snake of snakes) {
       if (snake.controlledBy !== "computer" || snake.deadForSeconds !== null) continue;
-      const travel = currentSnakeSpeed(snake) * 0.6, cos = Math.cos(snake.headingRadians), sin = Math.sin(snake.headingRadians);
+      const travel = currentSnakeSpeed(snake) * threatSeconds, cos = Math.cos(snake.headingRadians), sin = Math.sin(snake.headingRadians);
       for (let ahead = 10; ahead <= travel && (!threat || ahead < threat.ahead); ahead += 10) {
         const x = snake.headX + cos * ahead, y = snake.headY + sin * ahead;
         let hit = false;
@@ -151,6 +153,17 @@
     edgeDistance: [{ keepFromEdgesPixels: 0 }, { keepFromEdgesPixels: 120 }], // 18: heads for the middle when within 120 px of an edge
     wrapSight: [{ wrapSightChance: 0 }, { wrapSightChance: 1 }], // 19
     steadyHands: [{ steadyHands: false }, { steadyHands: true }], // 20: decides 1.6 x less often when no computer head is within 200 px
+    // Round 2 (2026-11-30 night), from round 1's results:
+    lengthControlLower: [{ lengthCapLow: false }, { lengthCapLow: true }], // with lengthControl: the cap is 150 instead of 200
+    lengthCapHunts: [{ lengthCapHunts: false }, { lengthCapHunts: true }], // with lengthControl: above the cap it hunts instead of heading for the middle
+    finishingNearHead: [{ finishNearHead: false }, { finishNearHead: true }], // with finishingTheLast: aims 8 to 28 body points behind the last one's head
+    defenceLonger: [{ threatSeconds: 0.6 }, { threatSeconds: 1.2 }], // with defence: looks 1.2 s ahead for threats instead of 0.6 s
+    middleWeak: [{ middleScale: 1 }, { middleScale: 0.4 }], // with middlePreference: 0.4 of its strength
+    wrapSightForThreats: [{ wrapThreats: false }, { wrapThreats: true }], // sees computer heads (threats, head distance, crossing paths) across the wraparound, targets on screen
+    edgeDistanceSmall: [{}, { keepFromEdgesPixels: 40 }], // heads for the middle when within 40 px of an edge (round 1's 120 px covered 45% of the screen)
+    retreatWhenCrowded: [{ retreatWhenCrowded: false }, { retreatWhenCrowded: true }], // with 3 or more computer snakes: heads for the spot furthest from their heads
+    cuttingNearTail: [{ cutNearTail: false }, { cutNearTail: true }], // when hunting: aims 8 to 28 body points from the tail end
+    shedWhenEmpty: [{ shedWhenEmptyAbove: Infinity }, { shedWhenEmptyAbove: 200 }], // with no computer snakes and longer than 200: curls to cut itself
   };
 
   function decide(bot, player) {
@@ -161,28 +174,44 @@
     const delta = (from, to, size) => (acrossWrap ? wrappedDelta(to - from, size) : to - from);
     const computers = snakes.filter(snake => snake.controlledBy === "computer" && snake.deadForSeconds === null && snake.bodyPoints.length > 2);
     const middleOfScreen = { x: viewWidth / 2, y: viewHeight / 2 };
-    const headDistance = snake => Math.hypot(delta(player.headX, snake.headX, viewWidth), delta(player.headY, snake.headY, viewHeight));
+    const threatDelta = (from, to, size) => (acrossWrap || bot.wrapThreats ? wrappedDelta(to - from, size) : to - from);
+    const headDistance = snake => Math.hypot(threatDelta(player.headX, snake.headX, viewWidth), threatDelta(player.headY, snake.headY, viewHeight));
     const nearestHead = computers.length ? computers.reduce((a, b) => (headDistance(a) < headDistance(b) ? a : b)) : null;
     bot.calm = !nearestHead || headDistance(nearestHead) > 200;
     // Head distance: turn away from a computer head that is too close.
     if (bot.keepFromHeadsPixels && nearestHead && headDistance(nearestHead) < bot.keepFromHeadsPixels) {
-      const awayX = -delta(player.headX, nearestHead.headX, viewWidth), awayY = -delta(player.headY, nearestHead.headY, viewHeight);
+      const awayX = -threatDelta(player.headX, nearestHead.headX, viewWidth), awayY = -threatDelta(player.headY, nearestHead.headY, viewHeight);
       const length = Math.hypot(awayX, awayY) || 1;
       targets.push({ x: player.headX + awayX / length * 200, y: player.headY + awayY / length * 200 });
     }
     // Edge distance: head for the middle when close to an edge.
     const edge = bot.keepFromEdgesPixels;
     if (!targets.length && edge && (player.headX < edge || player.headX > viewWidth - edge || player.headY < edge || player.headY > viewHeight - edge)) targets.push(middleOfScreen);
+    // Shedding when empty: with no computer snakes and long, curl to cut itself.
+    if (!targets.length && !computers.length && player.bodyPoints.length > bot.shedWhenEmptyAbove) { bot.direction = 1; bot.tapping = true; return; }
+    // Retreat when crowded: head for the spot (of a 4 x 3 grid) furthest from every computer head.
+    if (!targets.length && bot.retreatWhenCrowded && computers.length >= 3) {
+      let bestSpot = null;
+      for (let column = 0; column < 4; column++) for (let row = 0; row < 3; row++) {
+        const spot = { x: (column + 0.5) * viewWidth / 4, y: (row + 0.5) * viewHeight / 3 };
+        const nearest = Math.min(...computers.map(snake => Math.hypot(wrappedDelta(spot.x - snake.headX, viewWidth), wrappedDelta(spot.y - snake.headY, viewHeight))));
+        if (!bestSpot || nearest > bestSpot.nearest) bestSpot = { spot, nearest };
+      }
+      targets.push(bestSpot.spot);
+    }
     // Defence: cut the threatening snake roughly behind its head (8 to 28 body points: a person cannot know
     // the exact starving length; before 2026-11-30 it used 0.8 x the starving length, perfect knowledge).
     if (!targets.length && Math.random() < bot.defenceChance) {
-      const threat = nearestThreat(player, acrossWrap);
+      const threat = nearestThreat(player, acrossWrap || bot.wrapThreats, bot.threatSeconds);
       if (threat) targets.push(threat.snake.bodyPoints[Math.min(threat.snake.bodyPoints.length - 1, 8 + Math.floor(Math.random() * 21))]);
     }
     // Shedding length: curl into a tight circle (hard turn one way), so the head meets its own body.
     if (!targets.length && player.bodyPoints.length > bot.shedAbove) { bot.direction = 1; bot.tapping = true; return; }
     // Finishing the last one.
-    if (!targets.length && bot.finishLast && computers.length === 1) targets.push(computers[0].bodyPoints[Math.floor(computers[0].bodyPoints.length / 2)]);
+    if (!targets.length && bot.finishLast && computers.length === 1) {
+      const last = computers[0];
+      targets.push(last.bodyPoints[bot.finishNearHead ? Math.min(last.bodyPoints.length - 1, 8 + Math.floor(Math.random() * 21)) : Math.floor(last.bodyPoints.length / 2)]);
+    }
     // Hunting: a share of decisions targets a computer snake's body (cutting gives length, and it is how
     // computer snakes are cleared), else food.
     const short = player.bodyPoints.length < 2 * settings.minimumLivingBodyPointCount + 40;
@@ -195,12 +224,14 @@
         hunted = hunted.filter(snake => snake.bodyPoints.length === shortest);
       }
       for (const snake of hunted) {
-        const index = bot.cutNearHead ? Math.min(snake.bodyPoints.length - 1, 8 + Math.floor(Math.random() * 21)) : Math.floor(snake.bodyPoints.length / 2);
+        const nearEnd = 8 + Math.floor(Math.random() * 21);
+        const index = bot.cutNearHead ? Math.min(snake.bodyPoints.length - 1, nearEnd)
+          : bot.cutNearTail ? Math.max(0, snake.bodyPoints.length - 1 - nearEnd) : Math.floor(snake.bodyPoints.length / 2);
         targets.push(snake.bodyPoints[index]);
       }
     }
     // Length control: no eating above the cap; goes for computer snakes (lengthCapHunts) or the middle.
-    if (!targets.length && player.bodyPoints.length > bot.lengthCap) {
+    if (!targets.length && player.bodyPoints.length > bot.lengthCap * (bot.lengthCapLow ? 0.75 : 1)) {
       if (bot.lengthCapHunts) for (const snake of computers) targets.push(snake.bodyPoints[Math.floor(snake.bodyPoints.length / 2)]);
       if (!targets.length) targets.push(middleOfScreen);
     }
@@ -232,7 +263,7 @@
       const angle = Math.atan2(Math.sin(Math.atan2(dy, dx) - player.headingRadians), Math.cos(Math.atan2(dy, dx) - player.headingRadians));
       const fromMiddle = Math.hypot(food.x - viewWidth / 2, food.y - viewHeight / 2);
       const crowd = bot.crowdCostPixels ? headsNear(food) : 0;
-      const cost = Math.hypot(dx, dy) + turningRadius * Math.abs(angle) + bot.middlePreference * fromMiddle + bot.crowdCostPixels * crowd;
+      const cost = Math.hypot(dx, dy) + turningRadius * Math.abs(angle) + bot.middlePreference * bot.middleScale * fromMiddle + bot.crowdCostPixels * crowd;
       if (!best || cost < best.cost) best = { cost, angle };
     }
     const angle = best ? best.angle + bot.aimError : 0;
@@ -246,7 +277,7 @@
       for (const snake of computers) {
         const travel = currentSnakeSpeed(snake) * 0.5, cos = Math.cos(snake.headingRadians), sin = Math.sin(snake.headingRadians);
         for (let ahead = 0; ahead <= travel; ahead += 10) {
-          const dx = delta(player.headX, snake.headX + cos * ahead, viewWidth), dy = delta(player.headY, snake.headY + sin * ahead, viewHeight);
+          const dx = threatDelta(player.headX, snake.headX + cos * ahead, viewWidth), dy = threatDelta(player.headY, snake.headY + sin * ahead, viewHeight);
           if (dx * dx + dy * dy < (lookAhead + clearance) ** 2) points.push([dx, dy]);
         }
       }
@@ -284,7 +315,7 @@
   // One game: returns survival, whether the field got back to zero computer snakes with the player
   // alive (and when), and counts. Ends at the player's death or at the time limit.
   window.playBotGame = (skill, settingsOverride, options = {}) => {
-    const { timeStepSeconds = 1 / 20, secondsLimit = 300, view = [1174, 787], huntChance, botOverrides = {}, randomSwitches = false, switches: fixedSwitches = null } = options;
+    const { timeStepSeconds = 1 / 20, secondsLimit = 300, view = [1174, 787], huntChance, botOverrides = {}, randomSwitches = false, switches: fixedSwitches = null, switchNames = null } = options;
     settings = { ...settingDefaults(), ...settingsOverride };
     viewWidth = view[0]; viewHeight = view[1];
     gameRecordings.length = 0;
@@ -296,9 +327,11 @@
     if (randomSwitches || fixedSwitches) {
       switches = {};
       for (const [name, [off, on]] of Object.entries(HYPOTHESIS_SWITCHES)) {
-        switches[name] = fixedSwitches ? (fixedSwitches[name] ? 1 : 0) : (Math.random() < 0.5 ? 1 : 0);
+        const varied = !switchNames || switchNames.includes(name);
+        switches[name] = fixedSwitches ? (fixedSwitches[name] ? 1 : 0) : varied ? (Math.random() < 0.5 ? 1 : 0) : 0;
         Object.assign(bot, switches[name] ? on : off);
       }
+      if (switchNames) for (const name of Object.keys(switches)) if (!switchNames.includes(name)) delete switches[name]; // only the varied ones are reported
     }
     computerFoodEaten = 0; computerSelfCuts = 0; loneComputerSelfCuts = 0;
     let computerSnakeSeconds = 0, loneComputerSeconds = 0, maximumPlayerLength = 0;
