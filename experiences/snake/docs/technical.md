@@ -110,3 +110,5 @@ Caution: identical batches of 300 games differed by about ±5 points in the back
 | 30, 35 | 2 | 13 | 29 | 49 | 39 | 61 53 60 111 90 |
 
 Runner fix: a call that doesn't answer within 2 minutes goes back in the queue and its worker restarts Chrome (a run had hung on its last call); the runner always prints a final "done" line.
+
+Presets (2026-11-30): the settings panel has a "preset" menu with the six rows of the grid above. Choosing one sets the starving length and the computer turn rate and keeps every other setting. The menu shows the preset that matches the current values ("(none matches)" otherwise) and follows the sliders, defaults and paste. The computer turn rate slider now starts at 10 (it started at 30, below the presets' 25). Checked headlessly: choosing "starving 25, computer turn 25" set both values and kept the speed gain at 75; moving the turn slider showed "(none matches)"; defaults showed the defaults' preset.
