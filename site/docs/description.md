@@ -2,7 +2,7 @@
 
 ## Experience selection
 
-The experiences are picked from ovals, very slightly squished vertically, slightly offset from each other in a path-like formation. Each oval has its home base: it floats around it and avoids the mouse, so the exper chases it. Its distance from home isn't bounded, but the pull back home grows with the distance. A locked oval has a blue tint and doesn't show a thumbnail. An unlocked oval shows a thumbnail. Esc goes back to the selection screen.
+The experiences are picked from ovals, very slightly squished vertically, slightly offset from each other in a path-like formation. Each oval has its home base: it floats around it and avoids the mouse, so the exper chases it. Its distance from home isn't bounded, but the pull back home grows with the distance. The ovals have an iridescent shimmer. A locked oval has a blue tint and doesn't show a thumbnail. An unlocked oval shows a thumbnail. Esc goes back to the selection screen.
 
 The experience picker is a path. You unlock the visuals of, and access to, the next experience by completing an objective in the latest experience.
 
@@ -26,4 +26,4 @@ An experience's name appears on hover in the experience selection UI. The name a
 
 ## Reset
 
-Every experience has a reset button, with the same fade.
+Every experience has a reset button, with the same fade. Pressing the R key does the same as pressing the reset button.
