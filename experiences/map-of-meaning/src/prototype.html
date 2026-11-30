@@ -22,7 +22,11 @@
   #prototype-controls {
     position: fixed; right: 8px; bottom: 8px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
     background: #f1f1f1; border: 1px solid #c8c8c8; padding: 6px 8px; color: #333; max-width: 60%;
+    max-height: calc(100% - 24px); overflow: auto;
   }
+  #prototype-controls details { flex-basis: 100%; }
+  #prototype-controls summary { cursor: pointer; font-weight: bold; }
+  .layout-setting { display: grid; grid-template-columns: 1fr 120px 52px; gap: 6px; align-items: center; margin-top: 3px; }
 </style>
 </head>
 <body>
@@ -38,6 +42,7 @@
   <label>languages <input id="languages-input" value="fi de fr" size="10"></label>
   <label>seconds per node <input id="node-interval-input" type="range" min="0.01" max="2" step="0.01" value="0.12"></label>
   <span id="readout"></span>
+  <details><summary>sizes and layout forces</summary><div id="layout-settings"></div></details>
 </div>
 <script>
 // ---------- connection to the site (decided by the human, 2026-11-30: messages, not the site reaching in) ----------
@@ -309,13 +314,50 @@ const LABEL_BOX_PADDING = 6;
 function createNode(word, language, parent) {
   const depth = parent ? parent.depth + 1 : 0;
   context.font = wordFont(fontSizeForDepth(depth));
-  const labelWidth = context.measureText(word).width + (depth > 0 ? 24 : 0); // room for the language code
-  return {
+  // At the depth's own font size; the label box grows with sizeMultiplier (see updateLabelSizes).
+  const baseLabelWidth = context.measureText(word).width + (depth > 0 ? 24 : 0); // room for the language code
+  const node = {
     word, language, parent, depth,
     childrenRequested: false, revealed: false,
     x: 0, y: 0, velocityX: 0, velocityY: 0,
-    halfBoxWidth: labelWidth / 2 + LABEL_BOX_PADDING, halfBoxHeight: fontSizeForDepth(depth) * 0.7 + LABEL_BOX_PADDING,
+    baseLabelWidth, sizeMultiplier: 1, halfBoxWidth: 0, halfBoxHeight: 0,
   };
+  setLabelBox(node);
+  return node;
+}
+function setLabelBox(node) {
+  node.halfBoxWidth = node.baseLabelWidth * node.sizeMultiplier / 2 + LABEL_BOX_PADDING;
+  node.halfBoxHeight = fontSizeForDepth(node.depth) * node.sizeMultiplier * 0.7 + LABEL_BOX_PADDING;
+}
+const labelFontSize = node => fontSizeForDepth(node.depth) * node.sizeMultiplier;
+
+// ---------- language sizes (decided by the human, 2026-11-30) ----------
+// Words in the first word's language are bigger. Hovering over a word in another language makes that
+// language's words bigger instead, for as long as the pointer is on it. The first word itself keeps
+// its own size. The size changes smoothly (an exponential approach, with the given time constant).
+let pointerScreenX = null, pointerScreenY = null;
+window.addEventListener("mousemove", event => { pointerScreenX = event.clientX; pointerScreenY = event.clientY; });
+document.addEventListener("mouseleave", () => { pointerScreenX = pointerScreenY = null; });
+function hoveredNode() {
+  if (pointerScreenX === null) return null;
+  let found = null;
+  forEachVisible(node => {
+    const bounds = nodeBounds(node);
+    const [left, top] = worldToScreen(bounds.left, bounds.top), [right, bottom] = worldToScreen(bounds.right, bounds.bottom);
+    if (pointerScreenX >= left && pointerScreenX <= right && pointerScreenY >= top && pointerScreenY <= bottom) found = node;
+  });
+  return found;
+}
+function updateLabelSizes(elapsedSeconds) {
+  const hovered = hoveredNode();
+  const biggerLanguage = hovered ? hovered.language : rootNode.language;
+  const seconds = layoutSettings.languageSizeChangeSeconds.value;
+  const approach = seconds > 0 ? 1 - Math.exp(-elapsedSeconds / seconds) : 1;
+  for (const node of networkNodesByKey.values()) {
+    const target = node !== rootNode && node.language === biggerLanguage ? layoutSettings.biggerLanguageSizeMultiplier.value : 1;
+    node.sizeMultiplier += (target - node.sizeMultiplier) * approach;
+    setLabelBox(node);
+  }
 }
 const isVisible = node => node.revealed && node.depth <= depthLimit;
 function forEachVisible(callback) { for (const node of networkNodesByKey.values()) if (isVisible(node)) callback(node); }
@@ -409,8 +451,73 @@ const NETWORK_REPULSION = 9000;
 const NETWORK_SPRING = 0.04;
 const NETWORK_DAMPING = 0.85;
 const MINIMUM_GAP_FOR_REPULSION = 10;
+// Extra forces, each switched on in the prototype's panel (asked for by the human, 2026-11-30, to try):
+// - hub attraction: every word is pulled toward the word it was reached from (its parent).
+// - leaf-unit repulsion: a leaf is a word with one line; a unit is a word together with its leaves.
+//   Units push each other apart, by the distance between their average positions; every member of a
+//   unit gets the unit's whole push.
+// - degree-weighted repulsion (from ForceAtlas2): the push between two words is multiplied by
+//   (lines of the first + 1) x (lines of the second + 1) / 4, so well-connected words push harder and
+//   leaves settle around them.
+// - LinLog attraction (Noack): a line pulls with the logarithm of its stretch instead of linearly, which
+//   separates clusters more.
+// - stress (Kamada-Kawai): every pair of words is pulled toward a distance of (lines between them) x
+//   the line length, weighted by 1 / (lines between them)^2, so on-screen distance follows graph distance.
+const LAYOUT_SETTINGS_DEFINITIONS = {
+  biggerLanguageSizeMultiplier: { label: "bigger language's size x", min: 1, max: 3, step: 0.05, value: 1.4 },
+  languageSizeChangeSeconds: { label: "size change seconds", min: 0, max: 2, step: 0.05, value: 0.3 },
+  hubAttraction: { label: "hub attraction", type: "boolean", value: false },
+  hubAttractionStrength: { label: "hub attraction strength", min: 0, max: 0.1, step: 0.001, value: 0.01 },
+  leafUnitRepulsion: { label: "leaf-unit repulsion", type: "boolean", value: false },
+  leafUnitRepulsionStrength: { label: "leaf-unit repulsion strength", min: 0, max: 200000, step: 1000, value: 30000 },
+  degreeWeightedRepulsion: { label: "degree-weighted repulsion (ForceAtlas2)", type: "boolean", value: false },
+  linLogAttraction: { label: "LinLog attraction", type: "boolean", value: false },
+  stress: { label: "stress (Kamada-Kawai)", type: "boolean", value: false },
+  stressStrength: { label: "stress strength", min: 0, max: 0.1, step: 0.001, value: 0.02 },
+};
+const layoutSettings = structuredClone(LAYOUT_SETTINGS_DEFINITIONS);
+(function buildLayoutSettingRows() {
+  const holder = document.getElementById("layout-settings");
+  for (const setting of Object.values(layoutSettings)) {
+    const row = document.createElement("label"); row.className = "layout-setting";
+    const name = document.createElement("span"); name.textContent = setting.label;
+    const input = document.createElement("input"); const shown = document.createElement("span");
+    if (setting.type === "boolean") {
+      input.type = "checkbox"; input.checked = setting.value; input.style.justifySelf = "start";
+      input.addEventListener("change", () => { setting.value = input.checked; });
+    } else {
+      Object.assign(input, { type: "range", min: setting.min, max: setting.max, step: setting.step, value: setting.value });
+      shown.textContent = setting.value;
+      input.addEventListener("input", () => { setting.value = Number(input.value); shown.textContent = input.value; });
+    }
+    row.append(name, input, shown); holder.append(row);
+  }
+})();
+// Lines between every pair of visible words (breadth first from each word), for stress. Recomputed
+// only when the number of visible words or lines changes.
+let graphDistancesKey = "", graphDistances = new Map();
+function graphDistancesFor(nodes, visibleEdges) {
+  const key = `${nodes.length}|${visibleEdges.length}`;
+  if (key === graphDistancesKey) return graphDistances;
+  const neighbours = new Map(nodes.map(node => [node, []]));
+  for (const [a, b] of visibleEdges) { neighbours.get(a).push(b); neighbours.get(b).push(a); }
+  graphDistances = new Map();
+  for (const start of nodes) {
+    const distances = new Map([[start, 0]]); const queue = [start];
+    for (let i = 0; i < queue.length; i++) for (const next of neighbours.get(queue[i])) {
+      if (!distances.has(next)) { distances.set(next, distances.get(queue[i]) + 1); queue.push(next); }
+    }
+    graphDistances.set(start, distances);
+  }
+  graphDistancesKey = key;
+  return graphDistances;
+}
 function stepNetworkLayout() {
   const nodes = []; forEachVisible(node => nodes.push(node));
+  const visibleEdges = networkEdges.filter(([a, b]) => isVisible(a) && isVisible(b));
+  const lineCount = new Map(nodes.map(node => [node, 0]));
+  for (const [a, b] of visibleEdges) { lineCount.set(a, lineCount.get(a) + 1); lineCount.set(b, lineCount.get(b) + 1); }
+  const push = (node, forceX, forceY) => { node.velocityX += forceX; node.velocityY += forceY; };
   for (let a = 0; a < nodes.length; a++) for (let b = a + 1; b < nodes.length; b++) {
     const first = nodes[a], second = nodes[b];
     let dx = second.x - first.x, dy = second.y - first.y;
@@ -419,16 +526,58 @@ function stepNetworkLayout() {
     const gapX = Math.abs(dx) - (first.halfBoxWidth + second.halfBoxWidth);
     const gapY = Math.abs(dy) - (first.halfBoxHeight + second.halfBoxHeight);
     const boxGap = Math.hypot(Math.max(0, gapX), Math.max(0, gapY));
-    const force = NETWORK_REPULSION / Math.max(MINIMUM_GAP_FOR_REPULSION, boxGap) ** 2;
+    let force = NETWORK_REPULSION / Math.max(MINIMUM_GAP_FOR_REPULSION, boxGap) ** 2;
+    if (layoutSettings.degreeWeightedRepulsion.value) force *= (lineCount.get(first) + 1) * (lineCount.get(second) + 1) / 4;
     first.velocityX -= dx / centerDistance * force; first.velocityY -= dy / centerDistance * force;
     second.velocityX += dx / centerDistance * force; second.velocityY += dy / centerDistance * force;
   }
-  for (const [a, b] of networkEdges) {
-    if (!isVisible(a) || !isVisible(b)) continue;
+  for (const [a, b] of visibleEdges) {
     const dx = b.x - a.x, dy = b.y - a.y, distance = Math.max(1, Math.hypot(dx, dy));
-    const force = (distance - NETWORK_EDGE_LENGTH) * NETWORK_SPRING;
+    // LinLog: zero at the line length as before, but growing with the logarithm of the stretch.
+    const force = layoutSettings.linLogAttraction.value
+      ? NETWORK_EDGE_LENGTH * Math.log(distance / NETWORK_EDGE_LENGTH) * NETWORK_SPRING
+      : (distance - NETWORK_EDGE_LENGTH) * NETWORK_SPRING;
     a.velocityX += dx / distance * force; a.velocityY += dy / distance * force;
     b.velocityX -= dx / distance * force; b.velocityY -= dy / distance * force;
+  }
+  if (layoutSettings.hubAttraction.value) for (const node of nodes) {
+    if (!node.parent || !isVisible(node.parent)) continue;
+    const strength = layoutSettings.hubAttractionStrength.value;
+    const dx = node.parent.x - node.x, dy = node.parent.y - node.y;
+    push(node, dx * strength, dy * strength);
+    push(node.parent, -dx * strength, -dy * strength);
+  }
+  if (layoutSettings.leafUnitRepulsion.value) {
+    const unitsByCenterWord = new Map();
+    for (const [a, b] of visibleEdges) for (const [leaf, center] of [[a, b], [b, a]]) {
+      if (lineCount.get(leaf) !== 1 || lineCount.get(center) === 1) continue;
+      if (!unitsByCenterWord.has(center)) unitsByCenterWord.set(center, [center]);
+      unitsByCenterWord.get(center).push(leaf);
+    }
+    const units = [...unitsByCenterWord.values()].map(members => ({
+      members,
+      x: members.reduce((sum, member) => sum + member.x, 0) / members.length,
+      y: members.reduce((sum, member) => sum + member.y, 0) / members.length,
+    }));
+    for (let a = 0; a < units.length; a++) for (let b = a + 1; b < units.length; b++) {
+      let dx = units[b].x - units[a].x, dy = units[b].y - units[a].y;
+      if (dx === 0 && dy === 0) { dx = Math.random() - 0.5; dy = Math.random() - 0.5; }
+      const distance = Math.hypot(dx, dy);
+      const force = layoutSettings.leafUnitRepulsionStrength.value / Math.max(NETWORK_EDGE_LENGTH / 2, distance) ** 2;
+      for (const member of units[a].members) push(member, -dx / distance * force, -dy / distance * force);
+      for (const member of units[b].members) push(member, dx / distance * force, dy / distance * force);
+    }
+  }
+  if (layoutSettings.stress.value) {
+    const distances = graphDistancesFor(nodes, visibleEdges);
+    for (let a = 0; a < nodes.length; a++) for (let b = a + 1; b < nodes.length; b++) {
+      const lines = distances.get(nodes[a]).get(nodes[b]);
+      if (!lines) continue; // not connected through visible lines
+      const dx = nodes[b].x - nodes[a].x, dy = nodes[b].y - nodes[a].y, distance = Math.max(1, Math.hypot(dx, dy));
+      const force = layoutSettings.stressStrength.value * (distance - lines * NETWORK_EDGE_LENGTH) / lines ** 2;
+      push(nodes[a], dx / distance * force, dy / distance * force);
+      push(nodes[b], -dx / distance * force, -dy / distance * force);
+    }
   }
   for (const node of nodes) {
     node.velocityX *= NETWORK_DAMPING; node.velocityY *= NETWORK_DAMPING;
@@ -500,6 +649,7 @@ function update(elapsedSeconds) {
       secondsUntilNextReveal += Number(nodeIntervalInput.value);
     }
     if (secondsUntilNextReveal < 0) secondsUntilNextReveal = 0;
+    updateLabelSizes(elapsedSeconds);
     stepNetworkLayout();
     updateCamera(elapsedSeconds);
   }
@@ -526,7 +676,7 @@ function drawTypedWord() {
 function drawLabel(node) {
   const bounds = nodeBounds(node);
   const [left, screenY] = worldToScreen(bounds.left, node.y);
-  const fontSize = fontSizeForDepth(node.depth) * cameraScale;
+  const fontSize = labelFontSize(node) * cameraScale;
   context.font = wordFont(fontSize);
   const wordWidth = context.measureText(node.word).width;
   context.textAlign = "left";

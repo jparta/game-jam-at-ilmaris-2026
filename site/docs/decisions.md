@@ -33,3 +33,5 @@
 - **2026-11-30 — Learning the objectives.** Decided by the human: the objectives are secret.
 - **2026-11-30 — Newly unlocked square.** Decided by the human: its color changes along a simple curve and its thumbnail fades in.
 - **2026-11-30 — Reading of the objectives.** Agreed by the human: Snake counts the player's own snake's length along its body (body points × 4 px) against the screen's diagonal at that moment; computer snakes don't count. Map of Meaning counts a word once its network starts (a word that isn't found doesn't count), and the same word only once. Unity counts a scenario when its dots start moving.
+- **2026-11-30 — Playtesting panel.** Decided by the human: the squares' page has its own panel, opened with Ctrl+K like the experiences' panels, with buttons for resetting progress and unlocking everything. `?reset-progress` stays, for example for giving someone a link that clears their progress.
+- **2026-11-30 — Splash and repeated messages.** Agreed by the human: each splash happens once ever; an experience telling the site again on every load is harmless.

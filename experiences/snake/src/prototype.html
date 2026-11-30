@@ -40,6 +40,7 @@
     <div id="settings-sliders"></div>
     <div class="row" style="margin-top:6px"><button id="copy-settings-button" type="button">copy settings</button><button id="paste-settings-button" type="button">paste settings</button><button id="default-settings-button" type="button">defaults</button><span id="copy-status"></span></div>
   </details>
+  <div class="row"><button id="copy-recordings-button" type="button">copy game recordings</button><span id="recordings-status"></span></div>
 </div>
 <script>
 // ---------- connection to the site (decided by the human, 2026-11-30: messages, not the site reaching in) ----------
@@ -59,11 +60,14 @@ function sendToSite(message) { if (window.parent !== window) window.parent.postM
 
 // ---------- objective (secret; decided by the human) ----------
 // Progress is kept in this browser, by this experience alone (decided by the human, for modularity).
-// Format version 1: { version: 1, completed }.
+// Format version 1: { version: 1, completed, lengthReached }. lengthReached was added on 2026-11-30;
+// it is missing (counts as false) in progress stored before that.
 const OBJECTIVE_STORAGE_KEY = "snake-objective";
 const GOLD_SPLASH_RGB = [212, 160, 23];
+const SILVER_SPLASH_RGB = [168, 169, 173];
 const GOLD_SPLASH_MILLISECONDS = 1500;
 let goldSplashStartTime = -Infinity;
+let splashRgb = GOLD_SPLASH_RGB;
 function loadObjectiveProgress() {
   try {
     const stored = JSON.parse(localStorage.getItem(OBJECTIVE_STORAGE_KEY));
@@ -78,7 +82,7 @@ function completeObjective() {
   if (objectiveProgress.completed) return;
   objectiveProgress.completed = true;
   saveObjectiveProgress();
-  goldSplashStartTime = performance.now();
+  goldSplashStartTime = performance.now(); splashRgb = GOLD_SPLASH_RGB;
   sendToSite({ type: "objective-complete" });
 }
 // Completed in an earlier visit: the site is told again, so its unlocks stay in step.
@@ -86,12 +90,21 @@ if (objectiveProgress.completed) sendToSite({ type: "objective-complete" });
 // A color that starts as gold at the splash and fades back to the given color.
 function colorWithGoldSplash(baseRgb) {
   const goldAmount = Math.max(0, 1 - (performance.now() - goldSplashStartTime) / GOLD_SPLASH_MILLISECONDS);
-  const mixed = baseRgb.map((channel, index) => Math.round(channel + (GOLD_SPLASH_RGB[index] - channel) * goldAmount));
+  const mixed = baseRgb.map((channel, index) => Math.round(channel + (splashRgb[index] - channel) * goldAmount));
   return `rgb(${mixed.join(", ")})`;
 }
-// Snake's objective: the player's own snake as long, along its body, as the screen's diagonal.
+// Snake's objective, in two steps (decided by the human, 2026-11-30). First, the player's own snake as
+// long, along its body, as the screen's diagonal: a silver splash, once ever. Then, the player's snake
+// cutting a computer snake: the gold splash, and the objective is done.
 function checkSnakeObjective(player) {
-  if (player && player.bodyPoints.length * BODY_POINT_SPACING_PIXELS >= Math.hypot(viewWidth, viewHeight)) completeObjective();
+  if (objectiveProgress.completed || objectiveProgress.lengthReached || !player) return;
+  if (player.bodyPoints.length * BODY_POINT_SPACING_PIXELS < Math.hypot(viewWidth, viewHeight)) return;
+  objectiveProgress.lengthReached = true;
+  saveObjectiveProgress();
+  goldSplashStartTime = performance.now(); splashRgb = SILVER_SPLASH_RGB;
+}
+function checkSnakeObjectiveCut(cutSnake, cutter) {
+  if (objectiveProgress.lengthReached && cutter.controlledBy === "player" && cutSnake.controlledBy === "computer") completeObjective();
 }
 // All sizes are in CSS pixels; the canvas is scaled for the device pixel ratio when drawing.
 const BODY_POINT_SPACING_PIXELS = 4;
@@ -228,14 +241,60 @@ window.addEventListener("keydown", event => {
   if (event.repeat) return;
   input.held = true;
   input.tapTimesSeconds.push(secondsNow());
+  recordKey(event.key, true);
 });
 window.addEventListener("keyup", event => {
   const input = playerTurnInput[event.key];
   if (!input) return;
   input.held = false;
   input.releasedAtSeconds = secondsNow();
+  recordKey(event.key, false);
 });
 function isTurning(input, now) { return input.held || now - input.releasedAtSeconds < settings.turningContinuesAfterReleaseSeconds; }
+
+// ---------- game recorder (prototype only; asked for by the human, 2026-11-30) ----------
+// Records the exper's games, to calibrate a bot player against. Kept in memory only (a reload loses
+// it); "copy game recordings" copies every game since the page loaded as JSON. A game runs from a
+// (re)start to the next one. Times are the game's own seconds (sessionSeconds).
+// Recording format version 1, per game:
+//   view [width, height], settings (at the start), durationSeconds, playerDiedAtSeconds (null: alive),
+//   samples: [seconds, player length in body points (null: dead), living computer snakes, food] once a second,
+//   keys: [seconds, "L" or "R", 1 down / 0 up],
+//   events: [seconds, kind]; kinds: player-ate, player-cut-by-computer, player-cut-self,
+//     player-cut-computer, player-died, no-computer-snakes (a living player and no living computer snake,
+//     recorded each time that starts).
+const gameRecordings = [];
+let currentGameRecording = null, hadComputerSnakes = false;
+function startGameRecording() {
+  currentGameRecording = { view: [viewWidth, viewHeight], settings: { ...settings }, durationSeconds: 0, playerDiedAtSeconds: null, samples: [], keys: [], events: [] };
+  gameRecordings.push(currentGameRecording);
+  hadComputerSnakes = false;
+}
+const roundedSeconds = () => Math.round(sessionSeconds * 1000) / 1000;
+function recordGameEvent(kind) { if (currentGameRecording) currentGameRecording.events.push([roundedSeconds(), kind]); }
+function recordKey(key, down) { if (currentGameRecording) currentGameRecording.keys.push([roundedSeconds(), key === "ArrowLeft" ? "L" : "R", down ? 1 : 0]); }
+function recordCut(cutSnake, cutter) {
+  if (cutSnake.controlledBy === "player") recordGameEvent(cutter === cutSnake ? "player-cut-self" : "player-cut-by-computer");
+  else if (cutter.controlledBy === "player") recordGameEvent("player-cut-computer");
+}
+function recordGameSample(player) {
+  if (!currentGameRecording) return;
+  currentGameRecording.durationSeconds = roundedSeconds();
+  if (!player && currentGameRecording.playerDiedAtSeconds === null) { currentGameRecording.playerDiedAtSeconds = roundedSeconds(); recordGameEvent("player-died"); }
+  const computerCount = snakes.filter(snake => snake.controlledBy === "computer" && snake.deadForSeconds === null).length;
+  if (computerCount > 0) hadComputerSnakes = true;
+  if (player && hadComputerSnakes && computerCount === 0) { recordGameEvent("no-computer-snakes"); hadComputerSnakes = false; }
+  const lastSample = currentGameRecording.samples[currentGameRecording.samples.length - 1];
+  if (lastSample && sessionSeconds - lastSample[0] < 1) return;
+  currentGameRecording.samples.push([roundedSeconds(), player ? player.bodyPoints.length : null, computerCount, foods.length]);
+}
+document.getElementById("copy-recordings-button").addEventListener("click", async event => {
+  event.currentTarget.blur();
+  const games = gameRecordings;
+  const status = document.getElementById("recordings-status");
+  status.textContent = (await copyText(JSON.stringify({ experience: "snake", recordingFormatVersion: 1, games }))) ? `copied ${games.length} games` : "copy failed";
+  setTimeout(() => (status.textContent = ""), 2500);
+});
 
 // ---------- world ----------
 // A snake is a head position plus body points behind it, ordered from the head to the tail.
@@ -277,6 +336,7 @@ const resetButton = document.getElementById("reset-button");
 let secondsUntilFoodSpawn = 0;
 function restartSession() {
   snakes = []; foods = []; sessionSeconds = 0; secondsUntilFoodSpawn = 0;
+  startGameRecording();
   spawnPlayer();
   // A new session starts with the food already out; the spawn limit applies from then on.
   while (foods.length < settings.foodOnScreen) addFood();
@@ -406,9 +466,6 @@ function findHitOnAnotherSnake(snake) {
   return null;
 }
 
-// The body behind the hit point becomes a new computer snake, with its head at the hit point,
-// moving the way the body was moving there. The head part keeps its controller.
-// Either part shorter than the starving length dies.
 // The body behind the hit point becomes a new computer snake, moving the way the body was moving
 // there. The head part keeps its controller. Each piece loses a share of its length at the cut:
 // the head part at its tail, the new snake at its head. That length goes to the snake that cut
@@ -418,6 +475,8 @@ function splitSnakeAt(snake, hitIndex, cutter) {
   // If both pieces would be too short to live after the cut, the whole snake dies at once instead,
   // without a cut (decided by the human, 2026-11-29). If only one would be, the cut happens and that
   // piece dies. The new snake's head takes one of its points.
+  checkSnakeObjectiveCut(snake, cutter); // a snake killed whole by the player's cut counts too
+  recordCut(snake, cutter);
   const headPartLength = hitIndex - Math.ceil(settings.shareLostAtCut * hitIndex);
   const detachedLength = snake.bodyPoints.length - hitIndex;
   const newSnakeLength = detachedLength - Math.min(detachedLength, Math.ceil(settings.shareLostAtCut * detachedLength)) - 1;
@@ -458,7 +517,9 @@ function update(elapsedSeconds) {
   for (const snake of livingSnakes) {
     if (snake.controlledBy === "player") steerPlayer(snake, elapsedSeconds); else steerComputer(snake, elapsedSeconds);
     moveSnake(snake, elapsedSeconds);
+    const lengthBeforeEating = snake.targetBodyPointCount;
     eatFood(snake);
+    if (snake.controlledBy === "player" && snake.targetBodyPointCount > lengthBeforeEating) recordGameEvent("player-ate");
     snake.splitGraceSeconds = Math.max(0, snake.splitGraceSeconds - elapsedSeconds);
     snake.cuttingPausedSeconds = Math.max(0, snake.cuttingPausedSeconds - elapsedSeconds);
   }
@@ -475,6 +536,7 @@ function update(elapsedSeconds) {
   // When the player dies, the computer snakes play on until the exper presses the reset button.
   const player = playerSnake();
   checkSnakeObjective(player);
+  recordGameSample(player);
   readout.textContent = `player length ${player ? player.bodyPoints.length : "dead"} · turn rate ×${(playerCurrentTurnRate / settings.playerBaseTurnRate).toFixed(2)} · computer snakes ${snakes.filter(s => s.controlledBy === "computer" && s.deadForSeconds === null).length} · speed ${currentSnakeSpeed().toFixed(0)} px/s · food ${foods.length}`;
 }
 

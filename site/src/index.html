@@ -26,10 +26,20 @@
     transition: left 0.6s ease-in-out, top 0.6s ease-in-out, width 0.6s ease-in-out, height 0.6s ease-in-out;
   }
   #experience-frame-holder iframe { width: 100vw; height: 100vh; border: 0; display: block; }
+  /* Playtesting panel, not part of the site: hidden until Ctrl+K. */
+  #playtest-panel {
+    position: fixed; right: 8px; bottom: 8px; display: none; gap: 8px;
+    background: rgba(241,241,241,0.92); border: 1px solid #c8c8c8; padding: 6px 8px; color: #333; font-size: 12px;
+  }
+  #playtest-panel.visible { display: flex; }
 </style>
 </head>
 <body>
 <div id="experience-frame-holder"></div>
+<div id="playtest-panel">
+  <button id="reset-progress-button" type="button">reset progress</button>
+  <button id="unlock-all-button" type="button">unlock all</button>
+</div>
 <script>
 // The path, in order. Each experience is its own page, shown in an iframe (decided by the human).
 const EXPERIENCES = [
@@ -126,8 +136,25 @@ function closeExperience() {
     showUnlockState();
   }, 600);
 }
+// Playtesting panel (Ctrl+K on the squares' page; inside an experience, Ctrl+K is the experience's own).
+// "reset progress" clears everything the site and the experiences keep in this browser, like
+// "?reset-progress"; only the site's unlocks would not be enough, since an experience whose objective is
+// done tells the site again when it loads. "unlock all" saves every square as unlocked.
+const playtestPanel = document.getElementById("playtest-panel");
+document.getElementById("reset-progress-button").addEventListener("click", () => {
+  try { localStorage.clear(); } catch {}
+  unlockedCount = 1; showUnlockState();
+});
+document.getElementById("unlock-all-button").addEventListener("click", () => {
+  unlockedCount = EXPERIENCES.length;
+  try { localStorage.setItem(PROGRESS_STORAGE_KEY, JSON.stringify({ version: 1, unlockedCount })); } catch {}
+  showUnlockState();
+});
 // Esc on the squares' page goes back too (inside an experience, the experience sends "exit").
-function handleSiteKeys(event) { if (event.key === "Escape") closeExperience(); }
+function handleSiteKeys(event) {
+  if (event.key === "Escape") closeExperience();
+  if (event.ctrlKey && event.key.toLowerCase() === "k") { event.preventDefault(); playtestPanel.classList.toggle("visible"); }
+}
 // Messages from the opened experience: "exit" (Esc) and "objective-complete", which unlocks the next
 // experience on the path. Only messages from the experience's own frame count.
 window.addEventListener("message", event => {

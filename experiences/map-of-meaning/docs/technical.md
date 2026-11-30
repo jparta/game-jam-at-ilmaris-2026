@@ -72,3 +72,16 @@ Prototype-only controls: the languages to translate into (default `fi de fr`), s
 ## Site connection and objective
 
 Site connection (2026-11-30): the page hides its settings panel when its address has `controls=hidden`, shows or hides it with Ctrl+K, and sends the site `{ type: "exit" }` on Esc (see site/docs/technical.md). Objective: each word whose network starts is recorded (lowercase, once). At three words, the typed word (the network's root) flashes gold, fading back to black over 1.5 s, and the page sends `{ type: "objective-complete" }`. Stored in localStorage as `map-of-meaning-objective`: `{ version: 1, completed, words }`; when already completed, the page sends the message again on load. The gold on the root word was checked in code only, not on screen (it needs a live network).
+
+## Language sizes and layout forces (2026-11-30)
+
+Language sizes: each word has a size multiplier, applied to its font and its label box. Words in the first word's language get the "bigger language's size" multiplier (default 1.4); while the pointer is over a word, that word's language gets it instead, and the first word's language goes back to normal size. The first word itself keeps its own size. The multiplier moves toward its target exponentially, with "size change seconds" (default 0.3) as the time constant. Both are prototype sliders under "sizes and layout forces".
+
+Layout forces, each switched on by a checkbox under "sizes and layout forces" (all off by default), on top of the existing push between labels and pull along lines:
+- Hub attraction: every word and the word it was first reached from (its parent) pull toward each other, in proportion to their distance (strength slider).
+- Leaf-unit repulsion: a leaf is a word with one visible line; a unit is a word with two or more lines together with its leaves. Units push each other apart by 1 / distance² between their average positions (never closer than half a line length in the formula); every member gets the unit's whole push (strength slider).
+- Degree-weighted repulsion, from ForceAtlas2: the push between two labels is multiplied by (lines of the first + 1) × (lines of the second + 1) / 4.
+- LinLog attraction (Noack): a line's pull is line length × ln(distance / line length) × spring instead of (distance − line length) × spring; still zero at the line length, but grows slowly with stretch.
+- Stress (Kamada–Kawai): every connected pair is pulled toward (lines between them) × line length, with strength / (lines between them)² (strength slider). Graph distances are found breadth first and recomputed when the number of visible words or lines changes.
+
+Checked on 2026-11-30 with a made-up two-level network (no network requests): every force runs, keeps positions finite, and changes the layout (for example, hub attraction shortened the average leaf-to-parent distance from 202 to 180 units; degree-weighted repulsion spread the hubs from 425 to 518 units apart). The default sizes and hover worked: the first language's words grew to 1.4, and hovering a German word made the German words 1.4 and the Finnish ones 1.

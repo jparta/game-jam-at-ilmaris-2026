@@ -57,4 +57,14 @@ Prototype-only settings panel: a slider for each tunable number with a text box 
 
 ## Site connection and objective
 
-Site connection (2026-11-30): the page hides its settings panel when its address has `controls=hidden`, shows or hides it with Ctrl+K, and sends the site `{ type: "exit" }` on Esc (see site/docs/technical.md). Objective: the first time the player's own snake is as long along its body (body points × 4 px) as the screen's diagonal, the player's snake flashes gold, fading back to black over 1.5 s, and the page sends `{ type: "objective-complete" }`. Stored in localStorage as `snake-objective`: `{ version: 1, completed }`; when already completed, the page sends the message again on load and shows no splash.
+Site connection (2026-11-30): the page hides its settings panel when its address has `controls=hidden`, shows or hides it with Ctrl+K, and sends the site `{ type: "exit" }` on Esc (see site/docs/technical.md). Objective, in two steps (2026-11-30): the first time the player's own snake is as long along its body (body points × 4 px) as the screen's diagonal, the player's snake flashes silver (168, 169, 173), fading back to black over 1.5 s. After that, the first time the player's snake cuts a computer snake (including a computer snake killed whole because both pieces would be too short), it flashes gold the same way, and the page sends `{ type: "objective-complete" }`. A cut before the silver step doesn't count. Stored in localStorage as `snake-objective`: `{ version: 1, completed, lengthReached }`. lengthReached was added without changing the version: progress stored before it simply lacks the field, which counts as false, and a completed objective stays completed. When already completed, the page sends the message again on load and shows no splash. Each splash happens once ever.
+
+## Game recorder (prototype only, 2026-11-30)
+
+Records the exper's games, to calibrate a bot player against. "copy game recordings" in the panel copies every game since the page loaded, as JSON `{ experience, recordingFormatVersion: 1, games }`. Kept in memory only: a reload loses the recordings. A game runs from a (re)start to the next. Times are the game's own seconds. Per game:
+- `view` [width, height] and `settings` at the start; `durationSeconds`; `playerDiedAtSeconds` (null while alive).
+- `samples`: [seconds, player length in body points (null when dead), living computer snakes, food], once a second.
+- `keys`: [seconds, "L" or "R", 1 down / 0 up].
+- `events`: [seconds, kind]; kinds: player-ate, player-cut-by-computer, player-cut-self, player-cut-computer, player-died, no-computer-snakes (a living player and no living computer snake, recorded each time that starts).
+
+Checked in the browser on 2026-11-30: keys, cuts, samples and the silver-then-gold steps record and fire as described.
