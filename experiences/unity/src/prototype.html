@@ -60,7 +60,10 @@ function sendToSite(message) { if (window.parent !== window) window.parent.postM
 // Format version 1: { version: 1, completed, scenarios } (the scenarios whose dots started moving).
 const OBJECTIVE_STORAGE_KEY = "unity-objective";
 const GOLD_SPLASH_RGB = [212, 160, 23];
-const GOLD_SPLASH_MILLISECONDS = 1500;
+const GOLD_SPLASH_MILLISECONDS = 1500; // the fade back
+// The splash comes on gradually (an ease-in-out over this long) and then fades back (decided by the
+// human, 2026-11-30: coming on at once was too abrupt).
+const GOLD_SPLASH_RISE_MILLISECONDS = 600;
 let goldSplashStartTime = -Infinity;
 function loadObjectiveProgress() {
   try {
@@ -83,7 +86,11 @@ function completeObjective() {
 if (objectiveProgress.completed) sendToSite({ type: "objective-complete" });
 // A color that starts as gold at the splash and fades back to the given color.
 function colorWithGoldSplash(baseRgb) {
-  const goldAmount = Math.max(0, 1 - (performance.now() - goldSplashStartTime) / GOLD_SPLASH_MILLISECONDS);
+  const sinceStart = performance.now() - goldSplashStartTime;
+  const rise = Math.min(1, sinceStart / GOLD_SPLASH_RISE_MILLISECONDS);
+  const goldAmount = sinceStart < GOLD_SPLASH_RISE_MILLISECONDS
+    ? rise * rise * (3 - 2 * rise) // smoothstep
+    : Math.max(0, 1 - (sinceStart - GOLD_SPLASH_RISE_MILLISECONDS) / GOLD_SPLASH_MILLISECONDS);
   const mixed = baseRgb.map((channel, index) => Math.round(channel + (GOLD_SPLASH_RGB[index] - channel) * goldAmount));
   return `rgb(${mixed.join(", ")})`;
 }
@@ -115,6 +122,8 @@ const SETTING_DEFINITIONS = {
   followerCloseMaximum: { label: "follower closes, most (of distance)", min: 0, max: 1, step: 0.01 },
   followerAngleErrorDegrees: { label: "follower direction error, ± degrees", min: 0, max: 90, step: 1 },
   followerArrivalDistance: { label: "follower stops within (of diagonal)", min: 0, max: 0.2, step: 0.005 },
+  followerRepulsionDistance: { label: "followers push each other within (of diagonal)", min: 0, max: 0.3, step: 0.005 },
+  followerRepulsionStrength: { label: "followers' push, share of the closeness", min: 0, max: 1, step: 0.01 },
   separationStart: { label: "leader separation at start (of diagonal)", min: 0, max: 0.5, step: 0.005 },
   separationGrowthPerLeaderMove: { label: "separation growth per leader move", min: 0, max: 0.1, step: 0.001 },
   separationExitThreshold: { label: "leaders leave at separation", min: 0.01, max: 1.2, step: 0.01 },
@@ -127,12 +136,14 @@ const SETTING_DEFINITIONS = {
 const DEFAULT_SETTINGS_BY_SCENARIO = {
   leaderAndTwoFollowers: {
     secondsBetweenMoves: 0.5, leaderMoveMinimum: 0.03, leaderMoveMaximum: 0.06, leaderAngleOffsetDegrees: 10,
-    followerMovesPerFollower: 2, followerCloseMinimum: 0.1, followerCloseMaximum: 0.25, followerAngleErrorDegrees: 25, followerArrivalDistance: 0.03,
+    followerMovesPerFollower: 1, followerCloseMinimum: 0.1, followerCloseMaximum: 0.25, followerAngleErrorDegrees: 25, followerArrivalDistance: 0.03,
+    followerRepulsionDistance: 0.04, followerRepulsionStrength: 0.5,
   },
   // Pasted by the human on 2026-11-30. The edge avoidance values are the agent's untuned starting point.
   twoLeadersTwoFollowers: {
     secondsBetweenMoves: 0.75, leaderMoveMinimum: 0.02, leaderMoveMaximum: 0.03, leaderHeadingChangeShareOfTurn: 0.1,
-    followerMovesPerFollower: 2, followerCloseMinimum: 0.1, followerCloseMaximum: 0.2, followerAngleErrorDegrees: 25, followerArrivalDistance: 0.03,
+    followerMovesPerFollower: 1, followerCloseMinimum: 0.1, followerCloseMaximum: 0.2, followerAngleErrorDegrees: 25, followerArrivalDistance: 0.03,
+    followerRepulsionDistance: 0.04, followerRepulsionStrength: 0.5,
     separationStart: 0.01, separationGrowthPerLeaderMove: 0.01, separationExitThreshold: 0.06,
     startRectangleLength: 0.05, startRectangleWidth: 0.03,
     leaderEdgeAvoidanceDistance: 0.2, leaderEdgeAvoidanceTurnDegrees: 20,
@@ -259,13 +270,30 @@ function leaderMoveAwayFromFollowersAndWall(leader, followers, settings, state) 
 }
 
 // A follower's move: it closes a random share of the distance to its target, with a direction
-// error. It doesn't move when it's already within the arrival distance.
-function followerMoveTarget(dot, target, settings, allowOffScreen = false) {
+// error. It doesn't move toward the target when it's already within the arrival distance.
+// Followers push each other (decided by the human, 2026-11-30, so they don't overlap): the move's end
+// is moved away from every other follower within the push distance, by the push share of how far
+// inside that distance it is (half the overlap at share 0.5). A follower that has arrived still moves
+// if another follower is that close, but only by the push.
+function followerMoveTarget(dot, target, settings, allowOffScreen = false, otherFollowers = []) {
   const distanceToTarget = distanceBetween(dot, target);
-  if (distanceToTarget <= settings.followerArrivalDistance * diagonal()) return null;
-  const length = randomBetween(settings.followerCloseMinimum, Math.max(settings.followerCloseMinimum, settings.followerCloseMaximum)) * distanceToTarget;
-  const angle = angleFromTo(dot, target) + randomBetween(-1, 1) * degreesToRadians(settings.followerAngleErrorDegrees);
-  const moveEnd = pointAt(dot, angle, length);
+  const arrived = distanceToTarget <= settings.followerArrivalDistance * diagonal();
+  let moveEnd = { x: dot.x, y: dot.y };
+  if (!arrived) {
+    const length = randomBetween(settings.followerCloseMinimum, Math.max(settings.followerCloseMinimum, settings.followerCloseMaximum)) * distanceToTarget;
+    const angle = angleFromTo(dot, target) + randomBetween(-1, 1) * degreesToRadians(settings.followerAngleErrorDegrees);
+    moveEnd = pointAt(dot, angle, length);
+  }
+  const pushDistance = (settings.followerRepulsionDistance || 0) * diagonal();
+  let pushed = false;
+  if (pushDistance > 0) for (const other of otherFollowers) {
+    const distance = distanceBetween(moveEnd, other);
+    if (distance >= pushDistance) continue;
+    const angle = distance > 0 ? angleFromTo(other, moveEnd) : Math.random() * 2 * Math.PI;
+    moveEnd = pointAt(moveEnd, angle, (pushDistance - distance) * (settings.followerRepulsionStrength || 0));
+    pushed = true;
+  }
+  if (arrived && !pushed) return null;
   return allowOffScreen ? moveEnd : clampInside(moveEnd);
 }
 
@@ -329,7 +357,7 @@ const SCENARIOS = {
       const next = nextMoverInShuffledCycle(state, 1, followers.length, settings);
       if (next.role === "leader") return [{ dot: leader, ...leaderMoveAwayFromFollowers(leader, followers, settings) }];
       const follower = followers[next.index];
-      const target = followerMoveTarget(follower, leader, settings);
+      const target = followerMoveTarget(follower, leader, settings, false, followers.filter(other => other !== follower));
       return target ? [{ dot: follower, ...target }] : [];
     },
   },
@@ -402,7 +430,7 @@ const SCENARIOS = {
         x: (leaders[0].x * weights[0] + leaders[1].x * weights[1]) / weightSum,
         y: (leaders[0].y * weights[0] + leaders[1].y * weights[1]) / weightSum,
       };
-      const moveTarget = followerMoveTarget(follower, target, settings, state.leaving);
+      const moveTarget = followerMoveTarget(follower, target, settings, state.leaving, followers.filter(other => other !== follower));
       return moveTarget ? [{ dot: follower, ...moveTarget }] : [];
     },
   },

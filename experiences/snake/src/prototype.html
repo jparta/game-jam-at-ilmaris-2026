@@ -65,7 +65,10 @@ function sendToSite(message) { if (window.parent !== window) window.parent.postM
 const OBJECTIVE_STORAGE_KEY = "snake-objective";
 const GOLD_SPLASH_RGB = [212, 160, 23];
 const SILVER_SPLASH_RGB = [168, 169, 173];
-const GOLD_SPLASH_MILLISECONDS = 1500;
+const GOLD_SPLASH_MILLISECONDS = 1500; // the fade back
+// The splash comes on gradually (an ease-in-out over this long) and then fades back (decided by the
+// human, 2026-11-30: coming on at once was too abrupt).
+const GOLD_SPLASH_RISE_MILLISECONDS = 600;
 let goldSplashStartTime = -Infinity;
 let splashRgb = GOLD_SPLASH_RGB;
 function loadObjectiveProgress() {
@@ -89,7 +92,11 @@ function completeObjective() {
 if (objectiveProgress.completed) sendToSite({ type: "objective-complete" });
 // A color that starts as gold at the splash and fades back to the given color.
 function colorWithGoldSplash(baseRgb) {
-  const goldAmount = Math.max(0, 1 - (performance.now() - goldSplashStartTime) / GOLD_SPLASH_MILLISECONDS);
+  const sinceStart = performance.now() - goldSplashStartTime;
+  const rise = Math.min(1, sinceStart / GOLD_SPLASH_RISE_MILLISECONDS);
+  const goldAmount = sinceStart < GOLD_SPLASH_RISE_MILLISECONDS
+    ? rise * rise * (3 - 2 * rise) // smoothstep
+    : Math.max(0, 1 - (sinceStart - GOLD_SPLASH_RISE_MILLISECONDS) / GOLD_SPLASH_MILLISECONDS);
   const mixed = baseRgb.map((channel, index) => Math.round(channel + (splashRgb[index] - channel) * goldAmount));
   return `rgb(${mixed.join(", ")})`;
 }

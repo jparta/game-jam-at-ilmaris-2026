@@ -56,9 +56,10 @@ In a headless test of "light" at depth 3 (64 labels), no two labels overlapped. 
 - Words are drawn in Cambria Bold. Cambria is installed with Windows and Microsoft Office, and is not loaded from the web; where it is missing, Georgia is used.
 - Typing and scrolling are read from the whole window, so no click is needed first. Enter looks the word up.
 - Nodes appear one at a time, breadth first, as their data arrives.
-- Vertical scroll changes the depth, from 1 to 8; scrolling up adds a level. Requests for deeper levels start when the depth grows.
-- Horizontal scroll changes the seconds between revealed nodes, by 10% per step (0.01 to 2 seconds); scrolling right makes it slower. The prototype's slider shows the same value.
+- The up and down arrow keys change the depth, from 1 to 8; up adds a level (2026-11-30; it was the vertical scroll before). Requests for deeper levels start when the depth grows.
+- New words appear one at a time, 0.12 seconds apart. That interval was adjustable (horizontal scroll and a slider) until 2026-11-30; the human removed it.
 - The view zooms and pans to fit every visible label, keeping at least 5% of the view's width (and height) between the labels and the edges. It never zooms in past 100%.
+- The exper can move the view (2026-11-30): on a trackpad, two fingers pan and pinching zooms; with a mouse, the wheel zooms and dragging pans. Zooming keeps the point under the pointer in place, from x0.05 to x4. Once the exper moves the view, the automatic fitting stops until a new word starts or typing resets the view. The browser reports a pinch as a wheel event with ctrlKey set. A mouse wheel and a two-finger scroll are both plain wheel events; a mouse wheel is told apart by its coarse steps (line or page units, or purely vertical whole steps of 50 pixels or more), so a very fast two-finger swipe can zoom instead of pan.
 - Typing a new character after a network is shown clears it and starts a new word.
 - A reset button in the top-right corner fades in 8 seconds after a network starts, as in the other experiences, and goes back to typing with an empty word.
 - While typing, the word's right edge is at the world origin; in the network, the typed word's center is. When the network starts, the camera moves by half the word's width, so the word stays where it was on screen. Before 2026-11-28 the word jumped sideways, which with "Garfield" was the only thing that happened: its page has a translation table, but with no Finnish, German or French entries, so the network has no other nodes. The human decided it should flash red, as for a word that isn't found.
@@ -67,21 +68,30 @@ In a headless test of "light" at depth 3 (64 labels), no two labels overlapped. 
 
 A small footer in the bottom-left corner, on a translucent white background: "Translations: Wiktionary contributors, CC BY-SA 4.0", linking to Wiktionary and to the licence.
 
-Prototype-only controls: the languages to translate into (default `fi de fr`), seconds between revealed nodes, and a readout.
+Prototype-only controls: the languages to translate into (default `fi de fr`), a readout, and "sizes and layout forces".
 
 ## Site connection and objective
 
 Site connection (2026-11-30): the page hides its settings panel when its address has `controls=hidden`, shows or hides it with Ctrl+K, and sends the site `{ type: "exit" }` on Esc (see site/docs/technical.md). Objective: each word whose network starts is recorded (lowercase, once). At three words, the typed word (the network's root) flashes gold, fading back to black over 1.5 s, and the page sends `{ type: "objective-complete" }`. Stored in localStorage as `map-of-meaning-objective`: `{ version: 1, completed, words }`; when already completed, the page sends the message again on load. The gold on the root word was checked in code only, not on screen (it needs a live network).
 
-## Language sizes and layout forces (2026-11-30)
+## Language sizes and layout methods (2026-11-30)
 
-Language sizes: each word has a size multiplier, applied to its font and its label box. Words in the first word's language get the "bigger language's size" multiplier (default 1.4); while the pointer is over a word, that word's language gets it instead, and the first word's language goes back to normal size. The first word itself keeps its own size. The multiplier moves toward its target exponentially, with "size change seconds" (default 0.3) as the time constant. Both are prototype sliders under "sizes and layout forces".
+Language sizes: each word has a size multiplier, applied to its font and its label box. Words in the first word's language get the "bigger language's size" multiplier (default 1.8, raised from 1.4 by the human); while the pointer is over a word, that word's language gets it instead, and the first word's language goes back to normal size. The first word itself keeps its own size. A bigger word is its depth's size times the multiplier, so bigger words at different depths still differ in size. The multiplier moves toward its target exponentially, with "size change seconds" (default 0.3) as the time constant.
 
-Layout forces, each switched on by a checkbox under "sizes and layout forces" (all off by default), on top of the existing push between labels and pull along lines:
-- Hub attraction: every word and the word it was first reached from (its parent) pull toward each other, in proportion to their distance (strength slider).
-- Leaf-unit repulsion: a leaf is a word with one visible line; a unit is a word with two or more lines together with its leaves. Units push each other apart by 1 / distance² between their average positions (never closer than half a line length in the formula); every member gets the unit's whole push (strength slider).
-- Degree-weighted repulsion, from ForceAtlas2: the push between two labels is multiplied by (lines of the first + 1) × (lines of the second + 1) / 4.
-- LinLog attraction (Noack): a line's pull is line length × ln(distance / line length) × spring instead of (distance − line length) × spring; still zero at the line length, but grows slowly with stretch.
-- Stress (Kamada–Kawai): every connected pair is pulled toward (lines between them) × line length, with strength / (lines between them)² (strength slider). Graph distances are found breadth first and recomputed when the number of visible words or lines changes.
+How the layout runs: every frame, each visible word's velocity gets pushes from the chosen layout method and the switched-on extras, is multiplied by 0.85 (damping), and moves the word. Then labels that still overlap are moved apart directly. The first word stays fixed at the origin. The line length is 150 units.
 
-Checked on 2026-11-30 with a made-up two-level network (no network requests): every force runs, keeps positions finite, and changes the layout (for example, hub attraction shortened the average leaf-to-parent distance from 202 to 180 units; degree-weighted repulsion spread the hubs from 425 to 518 units apart). The default sizes and hover worked: the first language's words grew to 1.4, and hovering a German word made the German words 1.4 and the Finnish ones 1.
+Layout methods, chosen in "layout method" (one at a time; each replaces the others; before this, the published methods were stacked on top of the current one, which diluted them):
+- current (the first one built, the default): every pair of labels pushes apart by 9000 / gap^2, where the gap is between the two label boxes (at least 10); every line pulls its two ends toward the line length with a linear spring (0.04 x stretch).
+- ForceAtlas2 (Jacomy and others, 2014): pairs push apart by kr x (lines + 1) x (lines + 1) / gap; lines pull by ka x distance, with no rest length. kr = ka x line length^2 / 4, so two leaves settle a line length apart. Slider: ka.
+- LinLog (Noack, 2007): pairs push apart by c x line length / gap; lines pull with the constant c. Slider: c.
+- stress (Kamada and Kawai, 1989): no push between labels and no line springs; every connected pair is pulled toward (lines between them) x line length, with strength / (lines between them)^2. Graph distances are found breadth first and recomputed when the word, or the number of visible words or lines, changes. Slider: strength.
+- own (asked for by the human): the current method's push between labels. The line between a word and its parent (the word it was first reached from) pulls with strength x line length x ((distance - line length) / line length)^exponent, keeping the sign; other lines are the current method's springs. Optionally (on by default), a leaf (a word with one line) is pulled toward the point one line length beyond its neighbour, on the side away from the neighbour's other neighbours' average position, so a leaf on a loop sits outside the loop. Sliders: exponent (default 3), strength, leaf strength.
+- The newer methods' velocity change per frame is capped at 60 units, since their pushes can be large at small gaps.
+
+Extras, on top of any method (checkboxes, off by default):
+- Hub attraction: every word and its parent pull toward each other in proportion to their distance (strength slider).
+- Leaf-unit repulsion: a unit is a word with two or more lines together with its leaves. Units push each other apart by strength / distance^2 between their average positions (never closer than half a line length in the formula); every member gets the unit's whole push.
+
+Checked on 2026-11-30 with a made-up network of a four-word loop with four leaves, 40 random starts per method: every method kept positions finite, left no overlapping labels, and put every leaf outside the loop. That small case doesn't show the human's wrong-side problem, so whether "own" fixes it is not known yet. Camera input was checked with synthetic events: a mouse wheel step zoomed x1.22, a pinch zoomed, a two-finger scroll panned, a drag panned, and the automatic fitting stayed off afterwards.
+
+Earlier check (same day, before the methods replaced each other): with a made-up two-level network, each extra force ran and changed the layout, and the language sizes and hover worked.

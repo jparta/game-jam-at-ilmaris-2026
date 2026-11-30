@@ -40,7 +40,6 @@
 <div id="credit">Translations: <a href="https://en.wiktionary.org/" target="_blank" rel="noopener">Wiktionary contributors</a>, <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a></div>
 <div id="prototype-controls">
   <label>languages <input id="languages-input" value="fi de fr" size="10"></label>
-  <label>seconds per node <input id="node-interval-input" type="range" min="0.01" max="2" step="0.01" value="0.12"></label>
   <span id="readout"></span>
   <details><summary>sizes and layout forces</summary><div id="layout-settings"></div></details>
 </div>
@@ -65,7 +64,10 @@ function sendToSite(message) { if (window.parent !== window) window.parent.postM
 // Format version 1: { version: 1, completed, words } (the words whose networks started, lowercase).
 const OBJECTIVE_STORAGE_KEY = "map-of-meaning-objective";
 const GOLD_SPLASH_RGB = [212, 160, 23];
-const GOLD_SPLASH_MILLISECONDS = 1500;
+const GOLD_SPLASH_MILLISECONDS = 1500; // the fade back
+// The splash comes on gradually (an ease-in-out over this long) and then fades back (decided by the
+// human, 2026-11-30: coming on at once was too abrupt).
+const GOLD_SPLASH_RISE_MILLISECONDS = 600;
 let goldSplashStartTime = -Infinity;
 function loadObjectiveProgress() {
   try {
@@ -88,7 +90,11 @@ function completeObjective() {
 if (objectiveProgress.completed) sendToSite({ type: "objective-complete" });
 // A color that starts as gold at the splash and fades back to the given color.
 function colorWithGoldSplash(baseRgb) {
-  const goldAmount = Math.max(0, 1 - (performance.now() - goldSplashStartTime) / GOLD_SPLASH_MILLISECONDS);
+  const sinceStart = performance.now() - goldSplashStartTime;
+  const rise = Math.min(1, sinceStart / GOLD_SPLASH_RISE_MILLISECONDS);
+  const goldAmount = sinceStart < GOLD_SPLASH_RISE_MILLISECONDS
+    ? rise * rise * (3 - 2 * rise) // smoothstep
+    : Math.max(0, 1 - (sinceStart - GOLD_SPLASH_RISE_MILLISECONDS) / GOLD_SPLASH_MILLISECONDS);
   const mixed = baseRgb.map((channel, index) => Math.round(channel + (GOLD_SPLASH_RGB[index] - channel) * goldAmount));
   return `rgb(${mixed.join(", ")})`;
 }
@@ -276,7 +282,8 @@ const SECONDS_BEFORE_RESET_BUTTON_APPEARS = 8; // after a network starts, as in 
 const canvas = document.getElementById("canvas");
 const context = canvas.getContext("2d");
 const languagesInput = document.getElementById("languages-input");
-const nodeIntervalInput = document.getElementById("node-interval-input");
+// New words appear one at a time, this many seconds apart (no longer adjustable; decided by the human, 2026-11-30).
+const SECONDS_BETWEEN_REVEALED_NODES = 0.12;
 const readout = document.getElementById("readout");
 
 let viewWidth = 0, viewHeight = 0;
@@ -298,11 +305,13 @@ let depthLimit = 3;
 let revealQueue = [];            // nodes waiting to appear, in breadth-first order
 let secondsUntilNextReveal = 0;
 let cameraScale = 1, cameraCenterX = 0, cameraCenterY = 0;
+let cameraMovedByExper = false; // true once the exper zooms or pans; stops the automatic fitting
 let secondsSinceNetworkStarted = 0;
 let startCount = 0;              // changes on every new word, so late answers for an old word are ignored
 resetCamera();
 
 function resetCamera() {
+  cameraMovedByExper = false;
   cameraScale = 1;
   cameraCenterX = viewWidth / 2 - viewWidth * TYPED_WORD_RIGHT_EDGE_FRACTION.x;
   cameraCenterY = viewHeight / 2 - viewHeight * TYPED_WORD_RIGHT_EDGE_FRACTION.y;
@@ -422,6 +431,7 @@ function changeDepthLimit(newLimit) {
 window.addEventListener("keydown", event => {
   if (event.target.closest && event.target.closest("#prototype-controls")) return; // typing into the prototype's own controls
   if (event.ctrlKey || event.metaKey || event.altKey) return;
+  if (event.key === "ArrowUp" || event.key === "ArrowDown") { changeDepthLimit(depthLimit + (event.key === "ArrowUp" ? 1 : -1)); event.preventDefault(); return; }
   if (rootNode && event.key.length === 1) clearToTyping(); // typing again starts over
   if (event.key === "Enter" && typedWord.trim() && !rootNode && !lookingUpTypedWord) startWithTypedWord();
   else if (event.key === "Backspace" && !rootNode) typedWord = typedWord.slice(0, -1);
@@ -429,51 +439,95 @@ window.addEventListener("keydown", event => {
   else return;
   event.preventDefault();
 });
-// Vertical scroll changes the depth. Horizontal scroll changes the seconds between revealed nodes,
-// by 10% per step: scrolling right makes it slower.
+// Moving the view (decided by the human, 2026-11-30): the up and down arrows change the depth (above).
+// Trackpad: two fingers pan, pinching zooms. Mouse: the wheel zooms, dragging pans. Zooming keeps the
+// point under the pointer in place. Once the exper moves the view, the automatic fitting stops until
+// the next word starts (or the view is reset by typing).
+// The browser reports a pinch as a wheel event with ctrlKey set. A mouse wheel and a two-finger scroll
+// are both plain wheel events; a mouse wheel is recognized by its coarse steps: line or page units, or
+// purely vertical whole steps of 50 pixels or more. A very fast two-finger swipe can look like a mouse
+// wheel and zoom instead of panning.
+const MINIMUM_CAMERA_SCALE = 0.05, MAXIMUM_CAMERA_SCALE = 4;
+function zoomCameraAt(screenX, screenY, factor) {
+  const worldX = (screenX - viewWidth / 2) / cameraScale + cameraCenterX, worldY = (screenY - viewHeight / 2) / cameraScale + cameraCenterY;
+  cameraScale = Math.min(MAXIMUM_CAMERA_SCALE, Math.max(MINIMUM_CAMERA_SCALE, cameraScale * factor));
+  cameraCenterX = worldX - (screenX - viewWidth / 2) / cameraScale;
+  cameraCenterY = worldY - (screenY - viewHeight / 2) / cameraScale;
+  cameraMovedByExper = true;
+}
+function panCameraByScreenPixels(deltaX, deltaY) {
+  cameraCenterX += deltaX / cameraScale; cameraCenterY += deltaY / cameraScale;
+  cameraMovedByExper = true;
+}
+const looksLikeMouseWheel = event => event.deltaMode !== 0 || (event.deltaX === 0 && Number.isInteger(event.deltaY) && Math.abs(event.deltaY) >= 50);
 window.addEventListener("wheel", event => {
+  if (event.target.closest && event.target.closest("#prototype-controls")) return; // scrolling the panel itself
   event.preventDefault();
-  if (Math.abs(event.deltaY) >= Math.abs(event.deltaX)) {
-    if (event.deltaY) changeDepthLimit(depthLimit + (event.deltaY < 0 ? 1 : -1));
-  } else {
-    const seconds = Number(nodeIntervalInput.value) * (event.deltaX > 0 ? 1.1 : 1 / 1.1);
-    nodeIntervalInput.value = Math.min(Number(nodeIntervalInput.max), Math.max(Number(nodeIntervalInput.min), seconds));
-  }
+  if (!rootNode) return;
+  if (event.ctrlKey) zoomCameraAt(event.clientX, event.clientY, Math.exp(-event.deltaY * 0.01));
+  else if (looksLikeMouseWheel(event)) zoomCameraAt(event.clientX, event.clientY, Math.exp(-Math.sign(event.deltaY) * 0.2));
+  else panCameraByScreenPixels(event.deltaX, event.deltaY);
 }, { passive: false });
+let dragFrom = null;
+canvas.addEventListener("mousedown", event => { if (event.button === 0 && rootNode) dragFrom = { x: event.clientX, y: event.clientY }; });
+window.addEventListener("mousemove", event => {
+  if (!dragFrom) return;
+  panCameraByScreenPixels(dragFrom.x - event.clientX, dragFrom.y - event.clientY);
+  dragFrom = { x: event.clientX, y: event.clientY };
+});
+window.addEventListener("mouseup", () => { dragFrom = null; });
 
 // ---------- network layout ----------
-// Force-directed: every pair of labels pushes apart, every line pulls its ends toward a set length.
-// The push depends on the gap between the two label boxes, not between their centers, so long
-// words keep their distance too. Labels that still overlap are moved apart directly.
-// The starting word stays fixed at the origin.
+// Every frame, each visible word's velocity gets pushes from the chosen layout method (and from the
+// switched-on extras), is multiplied by the damping, and moves the word. Afterwards, labels that still
+// overlap are moved apart directly. The starting word stays fixed at the origin.
+//
+// Layout methods (one at a time; each one replaces the others, nothing is stacked):
+// - current (the first one built): every pair of labels pushes apart by repulsion / gap², where the gap
+//   is between the two label boxes, not their centers (at least 10), so long words keep their distance
+//   too; every line pulls its two ends toward the line length with a linear spring.
+// - ForceAtlas2 (Jacomy and others, 2014): pairs push apart by kr × (lines + 1) × (lines + 1) / gap,
+//   so well-connected words push harder; lines pull by ka × distance, with no rest length. kr is set so
+//   that two leaves settle a line length apart.
+// - LinLog (Noack, 2007): pairs push apart by c × line length / gap; lines pull with a constant c. This
+//   separates clusters strongly.
+// - stress (Kamada and Kawai, 1989): no push and no line springs; every connected pair is pulled toward
+//   (lines between them) × line length, with strength / (lines between them)². On-screen distance
+//   follows the distance in the graph.
+// - own (asked for by the human, 2026-11-30, to try): the current method's push between labels; the line
+//   from a word to its parent (the word it was first reached from) pulls with a polynomial of its
+//   stretch, strength × line length × ((distance − line length) / line length)^exponent (sign kept);
+//   other lines are the current method's springs. Optionally, a leaf (a word with one line) is pulled
+//   toward the point one line length beyond its neighbour, on the side away from the neighbour's other
+//   neighbours (their average position), so a leaf on a loop sits outside the loop.
+// Extras, on top of any method:
+// - hub attraction: every word and its parent pull toward each other in proportion to their distance.
+// - leaf-unit repulsion: a unit is a word with two or more lines together with its leaves. Units push
+//   each other apart by strength / distance² between their average positions (never closer than half a
+//   line length in the formula); every member gets the unit's whole push.
 const NETWORK_EDGE_LENGTH = 150;
 const NETWORK_REPULSION = 9000;
 const NETWORK_SPRING = 0.04;
 const NETWORK_DAMPING = 0.85;
 const MINIMUM_GAP_FOR_REPULSION = 10;
-// Extra forces, each switched on in the prototype's panel (asked for by the human, 2026-11-30, to try):
-// - hub attraction: every word is pulled toward the word it was reached from (its parent).
-// - leaf-unit repulsion: a leaf is a word with one line; a unit is a word together with its leaves.
-//   Units push each other apart, by the distance between their average positions; every member of a
-//   unit gets the unit's whole push.
-// - degree-weighted repulsion (from ForceAtlas2): the push between two words is multiplied by
-//   (lines of the first + 1) x (lines of the second + 1) / 4, so well-connected words push harder and
-//   leaves settle around them.
-// - LinLog attraction (Noack): a line pulls with the logarithm of its stretch instead of linearly, which
-//   separates clusters more.
-// - stress (Kamada-Kawai): every pair of words is pulled toward a distance of (lines between them) x
-//   the line length, weighted by 1 / (lines between them)^2, so on-screen distance follows graph distance.
+// The newer methods' pushes can be large at small gaps; their velocity change per frame is capped.
+const MAXIMUM_VELOCITY_CHANGE_PER_FRAME = 60;
+const LAYOUT_METHODS = ["current", "ForceAtlas2", "LinLog", "stress", "own"];
 const LAYOUT_SETTINGS_DEFINITIONS = {
-  biggerLanguageSizeMultiplier: { label: "bigger language's size x", min: 1, max: 3, step: 0.05, value: 1.4 },
+  biggerLanguageSizeMultiplier: { label: "bigger language's size x", min: 1, max: 3, step: 0.05, value: 1.8 },
   languageSizeChangeSeconds: { label: "size change seconds", min: 0, max: 2, step: 0.05, value: 0.3 },
-  hubAttraction: { label: "hub attraction", type: "boolean", value: false },
-  hubAttractionStrength: { label: "hub attraction strength", min: 0, max: 0.1, step: 0.001, value: 0.01 },
-  leafUnitRepulsion: { label: "leaf-unit repulsion", type: "boolean", value: false },
-  leafUnitRepulsionStrength: { label: "leaf-unit repulsion strength", min: 0, max: 200000, step: 1000, value: 30000 },
-  degreeWeightedRepulsion: { label: "degree-weighted repulsion (ForceAtlas2)", type: "boolean", value: false },
-  linLogAttraction: { label: "LinLog attraction", type: "boolean", value: false },
-  stress: { label: "stress (Kamada-Kawai)", type: "boolean", value: false },
-  stressStrength: { label: "stress strength", min: 0, max: 0.1, step: 0.001, value: 0.02 },
+  layoutMethod: { label: "layout method", type: "choice", options: LAYOUT_METHODS, value: "current" },
+  forceAtlasAttraction: { label: "ForceAtlas2: line pull ka", min: 0.001, max: 0.1, step: 0.001, value: 0.02 },
+  linLogConstant: { label: "LinLog: constant c", min: 0.1, max: 10, step: 0.1, value: 3 },
+  stressStrength: { label: "stress: strength", min: 0, max: 0.2, step: 0.001, value: 0.04 },
+  ownParentExponent: { label: "own: parent pull exponent", min: 1, max: 5, step: 0.1, value: 3 },
+  ownParentStrength: { label: "own: parent pull strength", min: 0, max: 0.5, step: 0.005, value: 0.04 },
+  ownLeafOutside: { label: "own: leaves away from the neighbour's other neighbours", type: "boolean", value: true },
+  ownLeafOutsideStrength: { label: "own: leaves outside, strength", min: 0, max: 0.2, step: 0.005, value: 0.03 },
+  hubAttraction: { label: "extra: hub attraction", type: "boolean", value: false },
+  hubAttractionStrength: { label: "extra: hub attraction strength", min: 0, max: 0.1, step: 0.001, value: 0.01 },
+  leafUnitRepulsion: { label: "extra: leaf-unit repulsion", type: "boolean", value: false },
+  leafUnitRepulsionStrength: { label: "extra: leaf-unit repulsion strength", min: 0, max: 200000, step: 1000, value: 30000 },
 };
 const layoutSettings = structuredClone(LAYOUT_SETTINGS_DEFINITIONS);
 (function buildLayoutSettingRows() {
@@ -481,11 +535,19 @@ const layoutSettings = structuredClone(LAYOUT_SETTINGS_DEFINITIONS);
   for (const setting of Object.values(layoutSettings)) {
     const row = document.createElement("label"); row.className = "layout-setting";
     const name = document.createElement("span"); name.textContent = setting.label;
-    const input = document.createElement("input"); const shown = document.createElement("span");
-    if (setting.type === "boolean") {
+    const shown = document.createElement("span");
+    let input;
+    if (setting.type === "choice") {
+      input = document.createElement("select");
+      for (const option of setting.options) input.add(new Option(option, option));
+      input.value = setting.value;
+      input.addEventListener("change", () => { setting.value = input.value; input.blur(); });
+    } else if (setting.type === "boolean") {
+      input = document.createElement("input");
       input.type = "checkbox"; input.checked = setting.value; input.style.justifySelf = "start";
       input.addEventListener("change", () => { setting.value = input.checked; });
     } else {
+      input = document.createElement("input");
       Object.assign(input, { type: "range", min: setting.min, max: setting.max, step: setting.step, value: setting.value });
       shown.textContent = setting.value;
       input.addEventListener("input", () => { setting.value = Number(input.value); shown.textContent = input.value; });
@@ -494,10 +556,10 @@ const layoutSettings = structuredClone(LAYOUT_SETTINGS_DEFINITIONS);
   }
 })();
 // Lines between every pair of visible words (breadth first from each word), for stress. Recomputed
-// only when the number of visible words or lines changes.
+// only when the word, or the number of visible words or lines, changes.
 let graphDistancesKey = "", graphDistances = new Map();
 function graphDistancesFor(nodes, visibleEdges) {
-  const key = `${nodes.length}|${visibleEdges.length}`;
+  const key = `${startCount}|${nodes.length}|${visibleEdges.length}`; // startCount: a new word
   if (key === graphDistancesKey) return graphDistances;
   const neighbours = new Map(nodes.map(node => [node, []]));
   for (const [a, b] of visibleEdges) { neighbours.get(a).push(b); neighbours.get(b).push(a); }
@@ -512,34 +574,80 @@ function graphDistancesFor(nodes, visibleEdges) {
   graphDistancesKey = key;
   return graphDistances;
 }
+// Gap between two label boxes (0 when they overlap), and the direction from the first to the second.
+function labelGap(first, second) {
+  let dx = second.x - first.x, dy = second.y - first.y;
+  if (dx === 0 && dy === 0) { dx = Math.random() - 0.5; dy = Math.random() - 0.5; }
+  const centerDistance = Math.hypot(dx, dy);
+  const gapX = Math.abs(dx) - (first.halfBoxWidth + second.halfBoxWidth);
+  const gapY = Math.abs(dy) - (first.halfBoxHeight + second.halfBoxHeight);
+  return { gap: Math.hypot(Math.max(0, gapX), Math.max(0, gapY)), directionX: dx / centerDistance, directionY: dy / centerDistance };
+}
 function stepNetworkLayout() {
+  const method = layoutSettings.layoutMethod.value;
   const nodes = []; forEachVisible(node => nodes.push(node));
   const visibleEdges = networkEdges.filter(([a, b]) => isVisible(a) && isVisible(b));
   const lineCount = new Map(nodes.map(node => [node, 0]));
-  for (const [a, b] of visibleEdges) { lineCount.set(a, lineCount.get(a) + 1); lineCount.set(b, lineCount.get(b) + 1); }
-  const push = (node, forceX, forceY) => { node.velocityX += forceX; node.velocityY += forceY; };
-  for (let a = 0; a < nodes.length; a++) for (let b = a + 1; b < nodes.length; b++) {
-    const first = nodes[a], second = nodes[b];
-    let dx = second.x - first.x, dy = second.y - first.y;
-    if (dx === 0 && dy === 0) { dx = Math.random() - 0.5; dy = Math.random() - 0.5; }
-    const centerDistance = Math.hypot(dx, dy);
-    const gapX = Math.abs(dx) - (first.halfBoxWidth + second.halfBoxWidth);
-    const gapY = Math.abs(dy) - (first.halfBoxHeight + second.halfBoxHeight);
-    const boxGap = Math.hypot(Math.max(0, gapX), Math.max(0, gapY));
-    let force = NETWORK_REPULSION / Math.max(MINIMUM_GAP_FOR_REPULSION, boxGap) ** 2;
-    if (layoutSettings.degreeWeightedRepulsion.value) force *= (lineCount.get(first) + 1) * (lineCount.get(second) + 1) / 4;
-    first.velocityX -= dx / centerDistance * force; first.velocityY -= dy / centerDistance * force;
-    second.velocityX += dx / centerDistance * force; second.velocityY += dy / centerDistance * force;
-  }
+  const neighbours = new Map(nodes.map(node => [node, []]));
   for (const [a, b] of visibleEdges) {
-    const dx = b.x - a.x, dy = b.y - a.y, distance = Math.max(1, Math.hypot(dx, dy));
-    // LinLog: zero at the line length as before, but growing with the logarithm of the stretch.
-    const force = layoutSettings.linLogAttraction.value
-      ? NETWORK_EDGE_LENGTH * Math.log(distance / NETWORK_EDGE_LENGTH) * NETWORK_SPRING
-      : (distance - NETWORK_EDGE_LENGTH) * NETWORK_SPRING;
-    a.velocityX += dx / distance * force; a.velocityY += dy / distance * force;
-    b.velocityX -= dx / distance * force; b.velocityY -= dy / distance * force;
+    lineCount.set(a, lineCount.get(a) + 1); lineCount.set(b, lineCount.get(b) + 1);
+    neighbours.get(a).push(b); neighbours.get(b).push(a);
   }
+  const startVelocities = new Map(nodes.map(node => [node, [node.velocityX, node.velocityY]]));
+  const push = (node, forceX, forceY) => { node.velocityX += forceX; node.velocityY += forceY; };
+  // A force between two words, positive pulling them together, along the line between their centers.
+  const pull = (a, b, force) => {
+    const dx = b.x - a.x, dy = b.y - a.y, distance = Math.max(1, Math.hypot(dx, dy));
+    push(a, dx / distance * force, dy / distance * force); push(b, -dx / distance * force, -dy / distance * force);
+  };
+
+  // Pushes between every pair of labels.
+  if (method !== "stress") for (let a = 0; a < nodes.length; a++) for (let b = a + 1; b < nodes.length; b++) {
+    const first = nodes[a], second = nodes[b];
+    const { gap, directionX, directionY } = labelGap(first, second);
+    const limitedGap = Math.max(MINIMUM_GAP_FOR_REPULSION, gap);
+    let force;
+    if (method === "ForceAtlas2") {
+      const repulsion = layoutSettings.forceAtlasAttraction.value * NETWORK_EDGE_LENGTH ** 2 / 4;
+      force = repulsion * (lineCount.get(first) + 1) * (lineCount.get(second) + 1) / limitedGap;
+    } else if (method === "LinLog") force = layoutSettings.linLogConstant.value * NETWORK_EDGE_LENGTH / limitedGap;
+    else force = NETWORK_REPULSION / limitedGap ** 2;
+    push(first, -directionX * force, -directionY * force); push(second, directionX * force, directionY * force);
+  }
+  // Pulls along lines.
+  for (const [a, b] of visibleEdges) {
+    const distance = Math.max(1, Math.hypot(b.x - a.x, b.y - a.y));
+    if (method === "ForceAtlas2") pull(a, b, layoutSettings.forceAtlasAttraction.value * distance);
+    else if (method === "LinLog") pull(a, b, layoutSettings.linLogConstant.value);
+    else if (method === "own" && (a.parent === b || b.parent === a)) {
+      const stretch = (distance - NETWORK_EDGE_LENGTH) / NETWORK_EDGE_LENGTH;
+      pull(a, b, layoutSettings.ownParentStrength.value * NETWORK_EDGE_LENGTH * Math.sign(stretch) * Math.abs(stretch) ** layoutSettings.ownParentExponent.value);
+    } else if (method !== "stress") pull(a, b, (distance - NETWORK_EDGE_LENGTH) * NETWORK_SPRING);
+  }
+  if (method === "stress") {
+    const distances = graphDistancesFor(nodes, visibleEdges);
+    for (let a = 0; a < nodes.length; a++) for (let b = a + 1; b < nodes.length; b++) {
+      const lines = distances.get(nodes[a]).get(nodes[b]);
+      if (!lines) continue; // not connected through visible lines
+      const distance = Math.max(1, Math.hypot(nodes[b].x - nodes[a].x, nodes[b].y - nodes[a].y));
+      pull(nodes[a], nodes[b], layoutSettings.stressStrength.value * (distance - lines * NETWORK_EDGE_LENGTH) / lines ** 2);
+    }
+  }
+  if (method === "own" && layoutSettings.ownLeafOutside.value) for (const leaf of nodes) {
+    if (lineCount.get(leaf) !== 1) continue;
+    const center = neighbours.get(leaf)[0];
+    const others = neighbours.get(center).filter(other => other !== leaf);
+    if (!others.length) continue;
+    const othersMiddle = centerOfNodes(others);
+    let awayX = center.x - othersMiddle.x, awayY = center.y - othersMiddle.y;
+    const awayLength = Math.hypot(awayX, awayY);
+    if (awayLength < 1) continue;
+    const wantedX = center.x + awayX / awayLength * NETWORK_EDGE_LENGTH, wantedY = center.y + awayY / awayLength * NETWORK_EDGE_LENGTH;
+    const strength = layoutSettings.ownLeafOutsideStrength.value;
+    push(leaf, (wantedX - leaf.x) * strength, (wantedY - leaf.y) * strength);
+  }
+
+  // Extras.
   if (layoutSettings.hubAttraction.value) for (const node of nodes) {
     if (!node.parent || !isVisible(node.parent)) continue;
     const strength = layoutSettings.hubAttractionStrength.value;
@@ -554,11 +662,7 @@ function stepNetworkLayout() {
       if (!unitsByCenterWord.has(center)) unitsByCenterWord.set(center, [center]);
       unitsByCenterWord.get(center).push(leaf);
     }
-    const units = [...unitsByCenterWord.values()].map(members => ({
-      members,
-      x: members.reduce((sum, member) => sum + member.x, 0) / members.length,
-      y: members.reduce((sum, member) => sum + member.y, 0) / members.length,
-    }));
+    const units = [...unitsByCenterWord.values()].map(members => ({ members, ...centerOfNodes(members) }));
     for (let a = 0; a < units.length; a++) for (let b = a + 1; b < units.length; b++) {
       let dx = units[b].x - units[a].x, dy = units[b].y - units[a].y;
       if (dx === 0 && dy === 0) { dx = Math.random() - 0.5; dy = Math.random() - 0.5; }
@@ -568,24 +672,26 @@ function stepNetworkLayout() {
       for (const member of units[b].members) push(member, dx / distance * force, dy / distance * force);
     }
   }
-  if (layoutSettings.stress.value) {
-    const distances = graphDistancesFor(nodes, visibleEdges);
-    for (let a = 0; a < nodes.length; a++) for (let b = a + 1; b < nodes.length; b++) {
-      const lines = distances.get(nodes[a]).get(nodes[b]);
-      if (!lines) continue; // not connected through visible lines
-      const dx = nodes[b].x - nodes[a].x, dy = nodes[b].y - nodes[a].y, distance = Math.max(1, Math.hypot(dx, dy));
-      const force = layoutSettings.stressStrength.value * (distance - lines * NETWORK_EDGE_LENGTH) / lines ** 2;
-      push(nodes[a], dx / distance * force, dy / distance * force);
-      push(nodes[b], -dx / distance * force, -dy / distance * force);
-    }
-  }
+
   for (const node of nodes) {
+    if (method !== "current") {
+      const [startX, startY] = startVelocities.get(node);
+      const changeX = node.velocityX - startX, changeY = node.velocityY - startY, change = Math.hypot(changeX, changeY);
+      if (change > MAXIMUM_VELOCITY_CHANGE_PER_FRAME) {
+        node.velocityX = startX + changeX / change * MAXIMUM_VELOCITY_CHANGE_PER_FRAME;
+        node.velocityY = startY + changeY / change * MAXIMUM_VELOCITY_CHANGE_PER_FRAME;
+      }
+    }
     node.velocityX *= NETWORK_DAMPING; node.velocityY *= NETWORK_DAMPING;
     node.x += node.velocityX; node.y += node.velocityY;
     if (node === rootNode) { node.x = 0; node.y = 0; node.velocityX = node.velocityY = 0; }
   }
   separateOverlappingLabels(nodes);
 }
+const centerOfNodes = members => ({
+  x: members.reduce((sum, member) => sum + member.x, 0) / members.length,
+  y: members.reduce((sum, member) => sum + member.y, 0) / members.length,
+});
 // Moves overlapping label boxes apart along the axis where they overlap least.
 // The starting word doesn't move, so the other label takes the whole correction.
 function separateOverlappingLabels(nodes) {
@@ -613,6 +719,7 @@ function nodeBounds(node) {
   return { left: node.x - halfWidth, right: node.x + halfWidth, top: node.y - halfHeight, bottom: node.y + halfHeight };
 }
 function updateCamera(elapsedSeconds) {
+  if (cameraMovedByExper) return;
   let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
   forEachVisible(node => {
     const bounds = nodeBounds(node);
@@ -646,7 +753,7 @@ function update(elapsedSeconds) {
       revealQueue.splice(revealQueue.indexOf(node), 1);
       node.revealed = true;
       requestChildren(node);
-      secondsUntilNextReveal += Number(nodeIntervalInput.value);
+      secondsUntilNextReveal += SECONDS_BETWEEN_REVEALED_NODES;
     }
     if (secondsUntilNextReveal < 0) secondsUntilNextReveal = 0;
     updateLabelSizes(elapsedSeconds);
@@ -654,7 +761,7 @@ function update(elapsedSeconds) {
     updateCamera(elapsedSeconds);
   }
   let visibleCount = 0; if (rootNode) forEachVisible(() => visibleCount++);
-  readout.textContent = `depth ${depthLimit} (scroll) · ${Number(nodeIntervalInput.value).toFixed(2)} s per node (horizontal scroll) · nodes ${visibleCount} · requests waiting ${requestsInFlight + waitingRequests.length}`
+  readout.textContent = `depth ${depthLimit} (up and down arrows) · zoom ×${cameraScale.toFixed(2)}${cameraMovedByExper ? " (yours; a new word fits again)" : ""} · nodes ${visibleCount} · requests waiting ${requestsInFlight + waitingRequests.length}`
     + (rootNode ? ` · start language ${rootNode.language}` : "")
     + ` · request spacing ${requestIntervalMilliseconds.toFixed(0)} ms · sent in last 30 s ${recentRequestTimesMilliseconds.length}`
     + (rateLimitedResponseCount ? ` · rate limited ${rateLimitedResponseCount}×` : "");

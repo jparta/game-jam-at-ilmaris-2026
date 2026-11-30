@@ -58,3 +58,9 @@ Site connection (2026-11-30): the page hides its settings panel when its address
 ## Two leaders: turning away from edges (2026-11-30)
 
 Before each leader's move, its heading turns toward the inside of the screen when it is within "leaders turn away from edges within" (of the diagonal) of an edge. The turn is at most "leaders' turn away from an edge" degrees per move, scaled by nearness: none at the avoidance distance, the whole turn at the edge. The inside direction sums the pushes from every edge within the distance, so in a corner it points out of the corner. Starting values 0.2 and 20°, untuned. In a fast test (20 runs of 600 moves, no leaving), the share of leader positions within 0.08 diagonals of an edge was 25% with avoidance off, 9% at 0.2 and 1% at 0.3.
+
+## Followers push each other (2026-11-30)
+
+In both scenarios with free followers, a follower's move end is moved away from every other follower within "followers push each other within" (of the diagonal), by "followers' push" x (that distance - their distance). A follower within the arrival distance doesn't move toward its target, but still moves by the push when another follower is that close. Starting values 0.04 and 0.5, untuned. Followers move once per cycle by default now (decided by the human). In a fast test of one leader and two followers on a 1280 x 800 view (30 runs of 400 moves), the followers' centers were closer than a dot's width after 9% of moves with no push, and after none at 0.02, 0.04 or 0.08; their average gap was 38, 43, 64 and 115 px.
+
+"Close to an edge" in the edge avoidance test above means a leader within 0.08 of the diagonal of the nearest edge, checked after every move. That test ran in a 431 x 359 view (the browser pane at the time), not a typical screen.
