@@ -16,7 +16,7 @@ The objectives:
 
 The objectives are secret: nothing tells the exper what they are.
 
-When an objective is completed, the experience gets a momentary splash of gold color: in Snake on the snake, in Map of Meaning on the word, and in Unity on the dots.
+When an objective is completed, the experience gets a momentary splash of gold color, which comes on gradually and fades back slowly: in Snake on the snake, in Map of Meaning on the word, and in Unity on the dots.
 
 In Snake, reaching the diagonal length first gives the snake a momentary splash of silver, so the exper sees they are progressing and that there is more to do; splitting the first computer snake after that gives the gold splash. Each splash happens only once.
 
