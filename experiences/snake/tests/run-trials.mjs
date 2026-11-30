@@ -52,29 +52,45 @@ async function openPage(port) {
   return { evaluate, close: () => socket.close() };
 }
 
-async function worker(index) {
-  const port = 9400 + index + Math.floor(Math.random() * 400);
+// A call that hasn't answered in this long is taken as a stuck or crashed page: its games go back in
+// the queue and the worker starts a fresh Chrome (added on 2026-11-30, after a run hung on its last call).
+const CALL_TIMEOUT_MILLISECONDS = 120000;
+function startChrome(index) {
+  const port = 9400 + index * 7 + Math.floor(Math.random() * 300);
   const chrome = spawn("C:/Program Files/Google/Chrome/Application/chrome.exe", [
     "--headless=new", `--remote-debugging-port=${port}`, `--user-data-dir=${mkdtempSync(join(tmpdir(), "snake-trials-"))}`,
     "--window-size=1174,787", "--disable-background-timer-throttling", "--disable-renderer-backgrounding", "about:blank",
   ], { stdio: "ignore" });
-  try {
-    const page = await openPage(port);
-    await page.evaluate(harness);
-    while (calls.length) {
-      const { job, games } = calls.shift();
-      const expression = `JSON.stringify(Array.from({ length: ${games} }, () => playBotGame(${job.skill}, ${JSON.stringify(job.settings || {})}, ${JSON.stringify(job.options || {})})))`;
-      const rows = JSON.parse(await page.evaluate(expression));
-      for (const row of rows) appendFileSync(resultsPath, JSON.stringify({ id: job.id, skill: job.skill, ...row }) + "\n");
-      finishedGames += rows.length;
-      const elapsed = (Date.now() - startTime) / 1000;
-      if (index === 0 || calls.length === 0) console.log(`${finishedGames}/${totalGames} games, ${elapsed.toFixed(0)} s, about ${((totalGames - finishedGames) * elapsed / finishedGames / 60).toFixed(1)} min left`);
-    }
-    page.close();
-  } finally { chrome.kill(); }
+  return { chrome, port };
+}
+const withTimeout = (promise, milliseconds) => Promise.race([promise, new Promise((_, reject) => setTimeout(() => reject(new Error("timed out")), milliseconds))]);
+
+async function worker(index) {
+  while (calls.length) {
+    const { chrome, port } = startChrome(index);
+    try {
+      const page = await withTimeout(openPage(port), CALL_TIMEOUT_MILLISECONDS);
+      await page.evaluate(harness);
+      while (calls.length) {
+        const call = calls.shift();
+        const { job, games } = call;
+        const expression = `JSON.stringify(Array.from({ length: ${games} }, () => playBotGame(${job.skill}, ${JSON.stringify(job.settings || {})}, ${JSON.stringify(job.options || {})})))`;
+        let rows;
+        try { rows = JSON.parse(await withTimeout(page.evaluate(expression), CALL_TIMEOUT_MILLISECONDS)); }
+        catch (error) { calls.push(call); throw error; }
+        for (const row of rows) appendFileSync(resultsPath, JSON.stringify({ id: job.id, skill: job.skill, ...row }) + "\n");
+        finishedGames += rows.length;
+        const elapsed = (Date.now() - startTime) / 1000;
+        if (index === 0 || calls.length === 0) console.log(`${finishedGames}/${totalGames} games, ${elapsed.toFixed(0)} s, about ${((totalGames - finishedGames) * elapsed / finishedGames / 60).toFixed(1)} min left`);
+      }
+      page.close();
+    } catch (error) {
+      console.log(`worker ${index}: ${error.message}; restarting its Chrome`);
+    } finally { chrome.kill(); }
+  }
 }
 
 console.log(`${jobs.length} jobs, ${totalGames} games, ${workerCount} workers`);
 await Promise.all(Array.from({ length: workerCount }, (_, index) => worker(index)));
-console.log(`done in ${((Date.now() - startTime) / 60000).toFixed(1)} min`);
+console.log(`done: ${finishedGames}/${totalGames} games in ${((Date.now() - startTime) / 60000).toFixed(1)} min`);
 process.exit(0);

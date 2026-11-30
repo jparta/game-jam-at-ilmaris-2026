@@ -88,3 +88,25 @@ Progress reset number from the site (2026-11-30): see site/docs/technical.md. Sn
 The bot (experiences/snake/tests/bot-harness.js) plays with the arrow keys only, through the page's key handlers, on a simulated clock. Skill 0 to 1 sets linearly: seconds between decisions 0.45 to 0.10 (each ± 30%), seconds between quick taps 0.28 to 0.12 (each tap held 66 ms, the human's median), look-ahead 50 to 260 px, aim error ± 30° to ± 3°, and the chance that a decision goes after the middle of a computer snake's body instead of food (0 to 1). It aims at the target with the least distance + turning radius x angle; before turning it checks the arc of that turn, going straight, and the other way for its own body (the only thing it must not hit) within its look-ahead, and takes the first clear one. It taps when turning more than 0.25 radians or dodging, otherwise presses once briefly.
 
 Calibration (9 recorded games of the human, each replayed with its own settings, 20 bot games per game and skill): the human had median survival 47.6 s, 16.4 food, 1.1 self-cuts, cut by computers 2.8 times, cut computers 3.9 times, and never got back to zero computer snakes (0 of 9). Bot skill 0.7: 49.5 s, 11.9, 2.0, 2.0, 4.5, back to zero 19%; skill 0.8: 58.2 s, 13.8, 1.6, 2.3, 6.6, 11%. The human is taken as skill 0.75. Below about 0.5 the bot rarely meets a computer snake: it starves before it grows long enough to cut itself.
+
+### Trial results (2026-11-30)
+
+Measure: the share of games in which the field got back to zero computer snakes with the player alive (no time limit within the 300 s cap), and mean survival, for bot skills 0.5 / 0.625 / 0.75 (the human) / 0.875 / 1.0, on the current defaults (speed gain 75 per minute) with one or two settings changed. The goal (decided by the human): one set of settings under which getting better pays off, with survival also rising with skill.
+
+Caution: identical batches of 300 games differed by about ±5 points in the back-to-zero share, more than chance alone explains (cause not found; no drift over a run, and the game doesn't use the real clock in the simulation); mean survival differed by about ±4 s. Only differences well beyond that count.
+
+- Current defaults: back to zero 2 / 15-24 / 16-17 / 8-10 / 6-12% — it peaks at the human's level and falls for stronger players, who hunt and leave cut pieces long enough to become new snakes. Survival is flat-ish (47-75 s).
+- One setting at a time (150 games each): the strongest helps for stronger players, without hurting the human's level, were the starving length doubled, the computer tapping maximum halved, the computer turn rate halved, and the computer slowing angle doubled. Less length per food helped strong players but dropped the human's level to 1%; faster shrinking or less food made the weakest bot starve at once.
+- Below skill about 0.5 the bot starves before it ever cuts itself, so it never meets a computer snake; no setting tried changes that.
+- Grid of starving length x computer turn rate (400 games each), back to zero by skill, then mean survival:
+
+| starving length, computer turn rate | 0.5 | 0.625 | 0.75 | 0.875 | 1.0 | survival (s) |
+|---|---|---|---|---|---|---|
+| 15, 50 (now) | 2 | 24 | 17 | 10 | 8 | 47 75 62 78 70 |
+| 20, 25 | 2 | 31 | 25 | 35 | 32 | 42 82 67 111 100 |
+| 25, 25 | 2 | 25 | 32 | 44 | 46 | 53 69 68 106 101 |
+| 25, 35 | 3 | 17 | 19 | 35 | 34 | 60 57 52 93 90 |
+| 30, 25 | 3 | 16 | 33 | 53 | 48 | 62 61 71 115 107 |
+| 30, 35 | 2 | 13 | 29 | 49 | 39 | 61 53 60 111 90 |
+
+Runner fix: a call that doesn't answer within 2 minutes goes back in the queue and its worker restarts Chrome (a run had hung on its last call); the runner always prints a final "done" line.
