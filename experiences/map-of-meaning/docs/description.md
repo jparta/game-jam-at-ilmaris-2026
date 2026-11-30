@@ -5,3 +5,5 @@ The exper writes out a word. Initially there is nothing on top of the background
 The words in the language of the first word are bigger than the words in the other languages. Hovering over a word in one of the other languages makes all the words in that language bigger.
 
 The up and down arrow keys change the depth of the network. On a trackpad, two fingers move the view around and pinching zooms. With a mouse, the wheel zooms and dragging moves the view.
+
+Clicking on a word opens that word's Wiktionary page. The reset button appears as soon as the network has been found to the current depth.
