@@ -78,6 +78,7 @@
       retreatWhenCrowded: false, cutNearTail: false, shedWhenEmptyAbove: Infinity,
       capLower25: false, capLower50: false, capOffset: 0, capOnlyWithComputers: false, huntFromBehind: false, huntLongest: false,
       turnCostScale: 1, huntWhenLong: false, capOnlyBeforeComputers: false, shedAtCap: false,
+      reactionScale: 1, tapScale: 1, lookScale: 1, aimErrorAddDegrees: 0, huntScale: 1,
       secondsUntilDecision: 0, direction: 0, tapping: false,
       heldKey: null, secondsUntilRelease: 0, secondsUntilNextTap: 0, aimError: 0,
     };
@@ -180,6 +181,12 @@
     capOnlyBeforeComputers: [{ capOnlyBeforeComputers: false }, { capOnlyBeforeComputers: true }], // with lengthControl: the cap applies only while no computer snakes are on the board
     shedAtCap: [{ shedAtCap: false }, { shedAtCap: true }], // with lengthControl: above the cap with no computer snakes, curls to cut itself instead of heading for the middle
     shedWhenEmpty120: [{}, { shedWhenEmptyAbove: 120 }], // with no computer snakes and longer than 120: curls to cut itself
+    // Round 5 (2026-12-01 night): which of the basic skill traits make the top bot clear less than 0.7?
+    slowerReaction: [{ reactionScale: 1 }, { reactionScale: 2 }], // twice the time between decisions
+    slowerTaps: [{ tapScale: 1 }, { tapScale: 1.4 }], // 1.4 x the time between taps
+    shorterLook: [{ lookScale: 1 }, { lookScale: 0.75 }], // 0.75 x the look-ahead
+    moreAimError: [{ aimErrorAddDegrees: 0 }, { aimErrorAddDegrees: 8 }], // 8 degrees more aim error
+    lessHunting: [{ huntScale: 1 }, { huntScale: 0.5 }], // hunts half as often
   };
 
   function decide(bot, player) {
@@ -361,6 +368,8 @@
       }
       if (switchNames) for (const name of Object.keys(switches)) if (!switchNames.includes(name)) delete switches[name]; // only the varied ones are reported
       Object.assign(bot, botOverrides); // explicit overrides win over the switches
+      bot.reactionSeconds *= bot.reactionScale; bot.tapIntervalSeconds *= bot.tapScale; bot.lookAheadPixels *= bot.lookScale;
+      bot.aimErrorRadians += bot.aimErrorAddDegrees * Math.PI / 180; bot.huntChance *= bot.huntScale;
     }
     computerFoodEaten = 0; computerSelfCuts = 0; loneComputerSelfCuts = 0; firstSelfCutLength = null;
     let computerSnakeSeconds = 0, loneComputerSeconds = 0, maximumPlayerLength = 0, lengthWithComputersSum = 0, secondsWithComputers = 0;
