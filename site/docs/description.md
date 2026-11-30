@@ -2,7 +2,7 @@
 
 ## Experience selection
 
-The experiences are picked from squares, slightly offset from each other in a path-like formation. There is no chasing. A locked square has a blue tint and doesn't show a thumbnail. An unlocked square shows a thumbnail. Esc goes back to the selection screen.
+The experiences are picked from ovals, very slightly squished vertically, slightly offset from each other in a path-like formation. Each oval has its home base: it floats around it and avoids the mouse, so the exper chases it. A locked oval has a blue tint and doesn't show a thumbnail. An unlocked oval shows a thumbnail. Esc goes back to the selection screen.
 
 The experience picker is a path. You unlock the visuals of, and access to, the next experience by completing an objective in the latest experience.
 
@@ -20,7 +20,7 @@ When an objective is completed, the experience gets a momentary splash of gold c
 
 In Snake, reaching the diagonal length first gives the snake a momentary splash of silver, so the exper sees they are progressing and that there is more to do; splitting the first computer snake after that gives the gold splash. Each splash happens only once.
 
-When the exper comes back to the selection screen after completing an objective, the next square's color changes along a simple curve, and its thumbnail fades in.
+When the exper comes back to the selection screen after completing an objective, the next oval's color changes along a simple curve, and its thumbnail fades in.
 
 An experience's name appears on hover in the experience selection UI. The name appears only on the experiences you've unlocked, and on the experience that is the next one to unlock.
 
