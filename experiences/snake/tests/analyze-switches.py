@@ -107,3 +107,34 @@ for pair in sys.argv[4:]:
         for measure, reached in MEASURES.items():
             line += f"  {measure} " + " / ".join(f"{100 * sum(map(reached, group)) / max(1, len(group)):.1f}" for group in groups)
         print(line)
+
+# Survival split in two (asked for by the human, 2026-12-01: surviving alone is not the same game as surviving
+# with computer snakes). Seconds alone: from the start until the first computer snake appears, or until the
+# player dies if none ever does. Seconds with computer snakes: from the first computer snake until the player
+# dies or the game ends (300 s), only in games where one appeared, so the groups compared there are the
+# games that got that far. Effects are differences of means in seconds (Welch), with p-values; these are
+# not part of the Holm family above, so they are judged at p < 0.01 / (2 x switches x skills).
+def seconds_alone(g):
+    return g["firstComputerSeconds"] if g["firstComputerSeconds"] is not None else g["survivedSeconds"]
+def seconds_with_computers(g):
+    return g["survivedSeconds"] - g["firstComputerSeconds"] if g["firstComputerSeconds"] is not None else None
+def mean_and_variance(values):
+    n = len(values)
+    if n < 2: return 0.0, float("inf")
+    mean = sum(values) / n
+    return mean, sum((v - mean) ** 2 for v in values) / (n - 1) / n
+threshold = 0.01 / (2 * len(names) * len(by_skill))
+print(f"\nSurvival in seconds, switch on minus off (* = p below {threshold:.0e})")
+for skill, games in sorted(by_skill.items()):
+    alone_all = [seconds_alone(g) for g in games]
+    with_all = [s for s in map(seconds_with_computers, games) if s is not None]
+    print(f"  skill {skill}: mean seconds alone {sum(alone_all) / len(alone_all):.1f}; with computer snakes {sum(with_all) / max(1, len(with_all)):.1f} ({len(with_all)} games)")
+    for name in names:
+        line = f"    {name:24s}"
+        for label, measure in (("alone", seconds_alone), ("with computer snakes", seconds_with_computers)):
+            on = [v for v in (measure(g) for g in games if g["switches"][name]) if v is not None]
+            off = [v for v in (measure(g) for g in games if not g["switches"][name]) if v is not None]
+            (m1, v1), (m0, v0) = mean_and_variance(on), mean_and_variance(off)
+            p = p_value(m1 - m0, v1 + v0)
+            line += f"  {label} {m1 - m0:+6.1f} s (p {p:.0e}){'*' if p < threshold else ' '}"
+        print(line)
