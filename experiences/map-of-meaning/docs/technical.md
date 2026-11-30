@@ -68,3 +68,7 @@ In a headless test of "light" at depth 3 (64 labels), no two labels overlapped. 
 A small footer in the bottom-left corner, on a translucent white background: "Translations: Wiktionary contributors, CC BY-SA 4.0", linking to Wiktionary and to the licence.
 
 Prototype-only controls: the languages to translate into (default `fi de fr`), seconds between revealed nodes, and a readout.
+
+## Site connection and objective
+
+Site connection (2026-11-30): the page hides its settings panel when its address has `controls=hidden`, shows or hides it with Ctrl+K, and sends the site `{ type: "exit" }` on Esc (see site/docs/technical.md). Objective: each word whose network starts is recorded (lowercase, once). At three words, the typed word (the network's root) flashes gold, fading back to black over 1.5 s, and the page sends `{ type: "objective-complete" }`. Stored in localStorage as `map-of-meaning-objective`: `{ version: 1, completed, words }`; when already completed, the page sends the message again on load. The gold on the root word was checked in code only, not on screen (it needs a live network).

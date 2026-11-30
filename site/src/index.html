@@ -10,6 +10,8 @@
     position: absolute; width: 16vmin; height: 16vmin; transform: translate(-50%, -50%);
     background: #d9d9d9; border: 0; padding: 0; cursor: pointer;
   }
+  /* A square that unlocks while the exper is away changes color along a simple curve. */
+  .experience-square { transition: background-color 0.8s ease-in-out; }
   .experience-square.locked { background: #9fb8e6; cursor: default; }
   /* No focus ring after a mouse click; keyboard focus still shows it. */
   .experience-square:focus:not(:focus-visible) { outline: none; }
@@ -40,48 +42,67 @@ const EXPERIENCES = [
 const SQUARE_POSITIONS = [{ x: 0.2, y: 0.42 }, { x: 0.4, y: 0.56 }, { x: 0.6, y: 0.44 }, { x: 0.8, y: 0.58 }];
 
 // Progress: how many experiences are unlocked, kept in this browser (localStorage, decided by the human).
-// Format version 1: { version: 1, unlockedCount }. The objectives don't report yet, so only the first
-// is unlocked; "?unlock-all" in the address unlocks everything for playtesting.
+// Format version 1: { version: 1, unlockedCount }. An experience sends "objective-complete" when its
+// objective is done, which unlocks the next one. For playtesting: "?unlock-all" in the address unlocks
+// everything without saving; "?reset-progress" clears everything this site keeps in the browser,
+// the experiences' own objective progress included.
 const PROGRESS_STORAGE_KEY = "jam-progress";
+const addressOptions = new URLSearchParams(location.search);
+if (addressOptions.has("reset-progress")) { try { localStorage.clear(); } catch {} }
 function loadUnlockedCount() {
-  if (new URLSearchParams(location.search).has("unlock-all")) return EXPERIENCES.length;
+  if (addressOptions.has("unlock-all")) return EXPERIENCES.length;
   try {
     const stored = JSON.parse(localStorage.getItem(PROGRESS_STORAGE_KEY));
     if (stored && stored.version === 1) return Math.max(1, Math.min(EXPERIENCES.length, stored.unlockedCount));
   } catch {}
   return 1;
 }
-const unlockedCount = loadUnlockedCount();
+let unlockedCount = loadUnlockedCount();
+function saveUnlockedCount() {
+  if (addressOptions.has("unlock-all")) return;
+  try { localStorage.setItem(PROGRESS_STORAGE_KEY, JSON.stringify({ version: 1, unlockedCount })); } catch {}
+}
 
-// Names show on hover for unlocked experiences and the next one to unlock.
-EXPERIENCES.forEach((experience, index) => {
+const squares = EXPERIENCES.map((experience, index) => {
   const square = document.createElement("button");
   square.type = "button";
   square.className = "experience-square";
-  const isUnlocked = index < unlockedCount;
-  if (!isUnlocked) { square.classList.add("locked"); square.disabled = true; } // locked: can't be opened or focused
-  if (index <= unlockedCount) square.classList.add("named");
   square.style.left = `${SQUARE_POSITIONS[index].x * 100}%`;
   square.style.top = `${SQUARE_POSITIONS[index].y * 100}%`;
   const nameLabel = document.createElement("span");
   nameLabel.className = "experience-name";
   nameLabel.textContent = experience.name;
   square.append(nameLabel);
-  square.setAttribute("aria-label", isUnlocked ? experience.name : "Locked");
-  if (isUnlocked) square.addEventListener("click", () => openExperience(experience, square));
+  square.addEventListener("click", () => { if (index < unlockedCount) openExperience(experience, square); });
   document.body.append(square);
+  return square;
 });
+// Names show on hover for unlocked experiences and the next one to unlock.
+function showUnlockState() {
+  squares.forEach((square, index) => {
+    const isUnlocked = index < unlockedCount;
+    square.classList.toggle("locked", !isUnlocked);
+    square.disabled = !isUnlocked; // locked: can't be opened or focused
+    square.classList.toggle("named", index <= unlockedCount);
+    square.setAttribute("aria-label", isUnlocked ? EXPERIENCES[index].name : "Locked");
+  });
+}
+showUnlockState();
 
 const frameHolder = document.getElementById("experience-frame-holder");
 let openedFromSquare = null;
+let openedFrame = null, openedExperienceIndex = -1;
 function placeHolderOver(rectangle) {
   Object.assign(frameHolder.style, { left: `${rectangle.left}px`, top: `${rectangle.top}px`, width: `${rectangle.width}px`, height: `${rectangle.height}px` });
 }
 function openExperience(experience, square) {
   openedFromSquare = square;
+  openedExperienceIndex = EXPERIENCES.indexOf(experience);
   const frame = document.createElement("iframe");
+  openedFrame = frame;
+  // The experience's own settings panel starts hidden here (Ctrl+K inside the experience shows it).
   // A fresh address every time, so the browser never shows an older cached copy of the experience.
-  frame.src = `${experience.page}?loaded=${Date.now()}`;
+  frame.src = `${experience.page}?controls=hidden&loaded=${Date.now()}`;
   frame.title = experience.name;
   frame.allow = "clipboard-write; clipboard-read";
   frameHolder.replaceChildren(frame);
@@ -91,35 +112,32 @@ function openExperience(experience, square) {
   frameHolder.getBoundingClientRect(); // apply the start size before the transition
   frameHolder.style.transition = "";
   placeHolderOver({ left: 0, top: 0, width: innerWidth, height: innerHeight });
-  frame.addEventListener("load", () => {
-    // The prototypes' own settings and readouts are for playtesting only: hidden here, until
-    // Ctrl+K shows them (and hides them again).
-    hidePrototypeControlsStyle = frame.contentDocument.createElement("style");
-    hidePrototypeControlsStyle.textContent = "#prototype-controls { display: none !important; }";
-    frame.contentDocument.head.append(hidePrototypeControlsStyle);
-    // Keys go to the experience without a click first. Esc inside it comes back here; the pages
-    // share this site's origin, so the site can listen inside the iframe directly.
-    frame.contentWindow.focus();
-    frame.contentWindow.addEventListener("keydown", handleSiteKeys, true);
-  });
+  // Keys go to the experience without a click first.
+  frame.addEventListener("load", () => frame.focus());
 }
 function closeExperience() {
   if (!openedFromSquare) return;
   placeHolderOver(openedFromSquare.getBoundingClientRect());
   const closing = openedFromSquare;
-  openedFromSquare = null;
-  setTimeout(() => { if (!openedFromSquare && closing) { frameHolder.style.display = "none"; frameHolder.replaceChildren(); } }, 600);
+  openedFromSquare = null; openedFrame = null;
+  setTimeout(() => {
+    if (!openedFromSquare && closing) { frameHolder.style.display = "none"; frameHolder.replaceChildren(); }
+    // A square unlocked while the experience was open changes once the experience has shrunk away.
+    showUnlockState();
+  }, 600);
 }
-let hidePrototypeControlsStyle = null;
-// Esc goes back to the squares. Ctrl+K shows or hides the opened experience's settings.
-// Listened for inside the experience too, before the experience's own key handling.
-function handleSiteKeys(event) {
-  if (event.key === "Escape") closeExperience();
-  if (event.ctrlKey && event.key.toLowerCase() === "k") {
-    event.preventDefault(); event.stopPropagation();
-    if (hidePrototypeControlsStyle) hidePrototypeControlsStyle.disabled = !hidePrototypeControlsStyle.disabled;
+// Esc on the squares' page goes back too (inside an experience, the experience sends "exit").
+function handleSiteKeys(event) { if (event.key === "Escape") closeExperience(); }
+// Messages from the opened experience: "exit" (Esc) and "objective-complete", which unlocks the next
+// experience on the path. Only messages from the experience's own frame count.
+window.addEventListener("message", event => {
+  if (!openedFrame || event.source !== openedFrame.contentWindow || !event.data) return;
+  if (event.data.type === "exit") closeExperience();
+  if (event.data.type === "objective-complete") {
+    const countWithNextUnlocked = Math.min(EXPERIENCES.length, openedExperienceIndex + 2);
+    if (countWithNextUnlocked > unlockedCount) { unlockedCount = countWithNextUnlocked; saveUnlockedCount(); }
   }
-}
+});
 window.addEventListener("keydown", handleSiteKeys, true);
 </script>
 </body>

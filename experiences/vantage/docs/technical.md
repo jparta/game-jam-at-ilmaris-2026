@@ -34,3 +34,7 @@ The view zooms so that the density sits at the maximum: out when the density is 
 - Prototype-only: a readout.
 
 The view is centered on the world origin and zooms toward it.
+
+## Site connection and objective
+
+Site connection (2026-11-30): the page hides its settings panel when its address has `controls=hidden`, shows or hides it with Ctrl+K, and sends the site `{ type: "exit" }` on Esc (see site/docs/technical.md). Vantage has no objective.

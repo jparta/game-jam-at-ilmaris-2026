@@ -50,3 +50,7 @@ Ducks: instead of seconds between moves, ducks have seconds per cycle (the leade
 ## Earlier: formulas (first round, replaced)
 
 Six formulas that multiplied a dot's coordinates by its distances to other dots. With raw distances, the dots either collapse into the center or fly off the screen, depending on whether they start closer together or farther apart than about half the window's shorter side. Dividing the distances by the mean distance between all dots, and folding the result back with sine or mirroring, kept every simulated run moving and on screen, but the movement looked too random. The code is in git history (commit a3c79b0).
+
+## Site connection and objective
+
+Site connection (2026-11-30): the page hides its settings panel when its address has `controls=hidden`, shows or hides it with Ctrl+K, and sends the site `{ type: "exit" }` on Esc (see site/docs/technical.md). Objective: each scenario is recorded when its dots start moving (the two-leader scenario starts at once, so it counts as soon as it is picked). At min(3, number of scenarios) different scenarios, the dots flash gold, fading back to black over 1.5 s, and the page sends `{ type: "objective-complete" }`. Stored in localStorage as `unity-objective`: `{ version: 1, completed, scenarios }`; when already completed, the page sends the message again on load.

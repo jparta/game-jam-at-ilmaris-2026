@@ -40,6 +40,60 @@
   <span id="readout"></span>
 </div>
 <script>
+// ---------- connection to the site (decided by the human, 2026-11-30: messages, not the site reaching in) ----------
+// The site asks for the settings panel to start hidden by adding "controls=hidden" to this page's
+// address; Ctrl+K shows or hides it. Esc asks the site to go back to the squares. Messages go to the
+// page this one is shown in, if any.
+const prototypeControlsPanel = document.getElementById("prototype-controls");
+if (new URLSearchParams(location.search).get("controls") === "hidden") prototypeControlsPanel.style.display = "none";
+window.addEventListener("keydown", event => {
+  if (event.ctrlKey && event.key.toLowerCase() === "k") {
+    event.preventDefault(); event.stopPropagation(); // not typed into the experience
+    prototypeControlsPanel.style.display = prototypeControlsPanel.style.display === "none" ? "" : "none";
+  }
+  if (event.key === "Escape") sendToSite({ type: "exit" });
+}, true);
+function sendToSite(message) { if (window.parent !== window) window.parent.postMessage(message, "*"); }
+
+// ---------- objective (secret; decided by the human) ----------
+// Progress is kept in this browser, by this experience alone (decided by the human, for modularity).
+// Format version 1: { version: 1, completed, words } (the words whose networks started, lowercase).
+const OBJECTIVE_STORAGE_KEY = "map-of-meaning-objective";
+const GOLD_SPLASH_RGB = [212, 160, 23];
+const GOLD_SPLASH_MILLISECONDS = 1500;
+let goldSplashStartTime = -Infinity;
+function loadObjectiveProgress() {
+  try {
+    const stored = JSON.parse(localStorage.getItem(OBJECTIVE_STORAGE_KEY));
+    if (stored && stored.version === 1) return stored;
+  } catch {}
+  return { version: 1, completed: false, words: [] };
+}
+const objectiveProgress = loadObjectiveProgress();
+function saveObjectiveProgress() { try { localStorage.setItem(OBJECTIVE_STORAGE_KEY, JSON.stringify(objectiveProgress)); } catch {} }
+// The first time the objective is reached: a momentary gold splash, and the site is told.
+function completeObjective() {
+  if (objectiveProgress.completed) return;
+  objectiveProgress.completed = true;
+  saveObjectiveProgress();
+  goldSplashStartTime = performance.now();
+  sendToSite({ type: "objective-complete" });
+}
+// Completed in an earlier visit: the site is told again, so its unlocks stay in step.
+if (objectiveProgress.completed) sendToSite({ type: "objective-complete" });
+// A color that starts as gold at the splash and fades back to the given color.
+function colorWithGoldSplash(baseRgb) {
+  const goldAmount = Math.max(0, 1 - (performance.now() - goldSplashStartTime) / GOLD_SPLASH_MILLISECONDS);
+  const mixed = baseRgb.map((channel, index) => Math.round(channel + (GOLD_SPLASH_RGB[index] - channel) * goldAmount));
+  return `rgb(${mixed.join(", ")})`;
+}
+// Map of Meaning's objective: networks for three different words, over any number of visits.
+const OBJECTIVE_WORD_COUNT = 3;
+function recordWordExplored(word) {
+  const key = word.toLowerCase();
+  if (!objectiveProgress.words.includes(key)) { objectiveProgress.words.push(key); saveObjectiveProgress(); }
+  if (objectiveProgress.words.length >= OBJECTIVE_WORD_COUNT) completeObjective();
+}
 // Cambria is installed with Windows and Microsoft Office; it is not loaded from the web.
 // Where it is missing, Georgia (another serif) is used.
 const WORD_FONT_FAMILY = "Cambria, Georgia, 'Times New Roman', serif";
@@ -302,6 +356,7 @@ async function startWithTypedWord() {
   rootNode = createNode(word, language, null);
   rootNode.revealed = true;
   secondsSinceNetworkStarted = 0;
+  recordWordExplored(word);
   // While typing, the word's right edge is at the origin; in the network its center is. Moving the
   // camera by half the word's width keeps the word where it was on screen, instead of jumping.
   cameraCenterX += rootNode.halfBoxWidth - LABEL_BOX_PADDING;
@@ -475,7 +530,7 @@ function drawLabel(node) {
   context.font = wordFont(fontSize);
   const wordWidth = context.measureText(node.word).width;
   context.textAlign = "left";
-  context.fillStyle = "#000000";
+  context.fillStyle = node === rootNode ? colorWithGoldSplash([0, 0, 0]) : "#000000";
   context.fillText(node.word, left, screenY);
   if (node.depth > 0) {
     context.font = `${fontSize * 0.55}px system-ui, sans-serif`;

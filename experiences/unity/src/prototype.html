@@ -40,6 +40,58 @@
   </details>
 </div>
 <script>
+// ---------- connection to the site (decided by the human, 2026-11-30: messages, not the site reaching in) ----------
+// The site asks for the settings panel to start hidden by adding "controls=hidden" to this page's
+// address; Ctrl+K shows or hides it. Esc asks the site to go back to the squares. Messages go to the
+// page this one is shown in, if any.
+const prototypeControlsPanel = document.getElementById("prototype-controls");
+if (new URLSearchParams(location.search).get("controls") === "hidden") prototypeControlsPanel.style.display = "none";
+window.addEventListener("keydown", event => {
+  if (event.ctrlKey && event.key.toLowerCase() === "k") {
+    event.preventDefault(); event.stopPropagation(); // not typed into the experience
+    prototypeControlsPanel.style.display = prototypeControlsPanel.style.display === "none" ? "" : "none";
+  }
+  if (event.key === "Escape") sendToSite({ type: "exit" });
+}, true);
+function sendToSite(message) { if (window.parent !== window) window.parent.postMessage(message, "*"); }
+
+// ---------- objective (secret; decided by the human) ----------
+// Progress is kept in this browser, by this experience alone (decided by the human, for modularity).
+// Format version 1: { version: 1, completed, scenarios } (the scenarios whose dots started moving).
+const OBJECTIVE_STORAGE_KEY = "unity-objective";
+const GOLD_SPLASH_RGB = [212, 160, 23];
+const GOLD_SPLASH_MILLISECONDS = 1500;
+let goldSplashStartTime = -Infinity;
+function loadObjectiveProgress() {
+  try {
+    const stored = JSON.parse(localStorage.getItem(OBJECTIVE_STORAGE_KEY));
+    if (stored && stored.version === 1) return stored;
+  } catch {}
+  return { version: 1, completed: false, scenarios: [] };
+}
+const objectiveProgress = loadObjectiveProgress();
+function saveObjectiveProgress() { try { localStorage.setItem(OBJECTIVE_STORAGE_KEY, JSON.stringify(objectiveProgress)); } catch {} }
+// The first time the objective is reached: a momentary gold splash, and the site is told.
+function completeObjective() {
+  if (objectiveProgress.completed) return;
+  objectiveProgress.completed = true;
+  saveObjectiveProgress();
+  goldSplashStartTime = performance.now();
+  sendToSite({ type: "objective-complete" });
+}
+// Completed in an earlier visit: the site is told again, so its unlocks stay in step.
+if (objectiveProgress.completed) sendToSite({ type: "objective-complete" });
+// A color that starts as gold at the splash and fades back to the given color.
+function colorWithGoldSplash(baseRgb) {
+  const goldAmount = Math.max(0, 1 - (performance.now() - goldSplashStartTime) / GOLD_SPLASH_MILLISECONDS);
+  const mixed = baseRgb.map((channel, index) => Math.round(channel + (GOLD_SPLASH_RGB[index] - channel) * goldAmount));
+  return `rgb(${mixed.join(", ")})`;
+}
+// Unity's objective: min(3, number of scenarios) different scenarios seen moving, over any number of visits.
+function recordScenarioStarted(scenarioName) {
+  if (!objectiveProgress.scenarios.includes(scenarioName)) { objectiveProgress.scenarios.push(scenarioName); saveObjectiveProgress(); }
+  if (objectiveProgress.scenarios.length >= Math.min(3, Object.keys(SCENARIOS).length)) completeObjective();
+}
 // All positions are in CSS pixels. Distances in the settings are fractions of the canvas diagonal.
 const DOT_RADIUS_PIXELS = 6;
 const SECONDS_BEFORE_RESET_BUTTON_APPEARS = 8;
@@ -406,6 +458,7 @@ function startOver() {
   if (currentScenario().createStartingDots) {
     dots = currentScenario().createStartingDots(currentSettings());
     started = true; secondsUntilNextMove = secondsBetweenMovesNow();
+    recordScenarioStarted(scenarioSelect.value);
   }
   resetButton.classList.remove("visible");
   buildSettingsSliders();
@@ -487,7 +540,7 @@ canvas.addEventListener("pointerdown", event => {
   const scenario = currentScenario();
   if (!started || scenario.moreDotsAllowed) {
     dots.push({ x: event.offsetX, y: event.offsetY });
-    if (!started && dots.length === scenario.dotsToStart) { started = true; secondsUntilNextMove = secondsBetweenMovesNow(); }
+    if (!started && dots.length === scenario.dotsToStart) { started = true; secondsUntilNextMove = secondsBetweenMovesNow(); recordScenarioStarted(scenarioSelect.value); }
   } else {
     easingIndex = (easingIndex + 1) % EASING_NAMES.length;
   }
@@ -541,7 +594,7 @@ function draw() {
   context.setTransform(ratio, 0, 0, ratio, 0, 0);
   context.fillStyle = "#ffffff";
   context.fillRect(0, 0, viewWidth, viewHeight);
-  context.fillStyle = "#000000";
+  context.fillStyle = colorWithGoldSplash([0, 0, 0]);
   for (const dot of dots) {
     context.beginPath();
     context.arc(dot.x, dot.y, DOT_RADIUS_PIXELS, 0, Math.PI * 2);
