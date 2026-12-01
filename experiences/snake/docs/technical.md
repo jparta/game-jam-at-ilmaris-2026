@@ -615,3 +615,21 @@ Round 27 tries the two basic traits that set the bot's tempo: skill 0.8 with 0.6
 On DT at skill 0.8 (1/30 s). Cleared: plain 65.0%; with 0.6's reaction time 63.2% (cut a computer snake 62 against 74%); with 1.0's reaction time 65.9%; with 0.6's time between taps 65.9%; with 1.0's time between taps 59.8% (-5.2 points, about 2.9 standard errors). Faster taps are the only change here that lowers clearing at 0.8; with the faster reaction it is part of why the top skills gain little. Neither trait explains the dip alone, and no single trait tested in rounds 26-27 does. The dip is small (a few points) and may come from several traits together.
 
 From now on trials run with 12 workers instead of 14, so that they stay under 80% of the CPU (asked for by the human, 2026-12-01).
+
+#### The human's recorded games against the bot (2026-12-01 morning)
+
+Recordings file snake-recordings-2026-12-01-07-07-40.json: 37 games at the prototype's defaults with speedGainPerMinute 100, shareLostAtCut 0.1 in the first 34 games and 0.15 in the last 3. `tests/human-ladder.py` reads such a file.
+
+The human's ladder: grew 5%, cut itself 100%, cut a computer snake 78%, lasted 30 s after the first computer snake 32%, cleared 11%. Survival median 30 s. The human cuts itself at a median 97 body points (quartiles 87-115), so the first computer snake appears at about 9 s. Key presses: median 199 a minute; time between presses median 0.159 s, about the bot's value at skill 0.76. First half of the session against the second half: cleared 17 against 5%, lasted 30 s 39 against 26%, which fits the tiring hand the human reported.
+
+Round 28 ran the bot at the same settings (1/60 s, 1,500 games per cell). Cut 0.15 (cut 0.1 within 2 points everywhere):
+
+| Skill | Grew | Cut itself | Cut a computer | Lasted 30 s | Cleared | First computer snake | Self-cut length |
+|---|---|---|---|---|---|---|---|
+| 0.2 | 4 | 0 | 0 | 0 | 0 | 175 s | 263 |
+| 0.4 | 28 | 17 | 5 | 4 | 4 | 154 s | 207 |
+| 0.6 | 71 | 78 | 43 | 25 | 22 | 52 s | 157 |
+| 0.8 | 83 | 96 | 71 | 21 | 13 | 46 s | 183 |
+| 1.0 | 97 | 99 | 88 | 14 | 7 | 52 s | 268 |
+
+Placing the human: cutting a computer snake (78%) and clearing (11%) match skill 0.8; lasting 30 s (32%) is above every skill. The human plays differently from the bot: the bot grows to 160-270 body points before it cuts itself, so it meets the first computer snake at about 50 s, when the speed gain has made it faster and its body is long. At these settings the bot's clearing falls from 22% at 0.6 to 7% at 1.0, so the defaults ladder is not monotonic for the bot. Round 29 tests the human's style: the bot cuts itself as soon as it is longer than 100 body points with no computer snakes on the board (botOverrides shedWhenEmptyAbove 100), at cut 0.15 and 0.2.
