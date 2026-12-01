@@ -155,12 +155,14 @@ const SETTING_DEFINITIONS = {
   easeSinglePressTurning: { label: "ease the start and end of each key press too", type: "boolean", value: false },
   // Press-length turning (decided by the human, 2026-12-01): the longer a key is held, the sharper the turn.
   // It sits beside tapping; every choice about it is a setting, so the human can try them by feel.
-  turnBoostMethod: { label: "turn sharper by", type: "choice", options: ["tapping", "holding", "both"], value: "tapping" },
+  // Defaults (decided by the human, 2026-12-01): holding instead of tapping, with the values of the human's
+  // games they called "quite fun": a curve of 0.7 (a little fast first), 0.5 s to the most, starting over.
+  turnBoostMethod: { label: "turn sharper by", type: "choice", options: ["tapping", "holding", "both"], value: "holding" },
   holdStartTurnRateMultiplier: { label: "turn rate when a hold starts, ×", min: 0.2, max: 10, step: 0.1, value: 1 },
   holdMostTurnRateMultiplier: { label: "most turn rate from holding, ×", min: 1, max: 10, step: 0.1, value: 8 },
-  holdSecondsToMostTurnRate: { label: "seconds of holding to reach the most", min: 0.05, max: 3, step: 0.05, value: 1 },
-  holdRampProfile: { label: "how the hold turn rate grows", type: "choice", options: ["even", "fast first", "slow first", "curve"], value: "even" },
-  holdRampCurve: { label: "curve (with \"curve\"): below 1 fast first, above 1 slow first", min: 0.1, max: 5, step: 0.05, value: 1 },
+  holdSecondsToMostTurnRate: { label: "seconds of holding to reach the most", min: 0.05, max: 3, step: 0.05, value: 0.5 },
+  holdRampProfile: { label: "how the hold turn rate grows", type: "choice", options: ["even", "fast first", "slow first", "curve"], value: "curve" },
+  holdRampCurve: { label: "curve (with \"curve\"): below 1 fast first, above 1 slow first", min: 0.1, max: 5, step: 0.05, value: 0.7 },
   holdAfterQuickRepress: { label: "a new press after letting go", type: "choice", options: ["starts over", "carries on"], value: "starts over" },
   holdFallBackSeconds: { label: "with \"carries on\": seconds to fall back from the most", min: 0.05, max: 3, step: 0.05, value: 0.5 },
   tapAndHoldTogether: { label: "with both: tapping and holding", type: "choice", options: ["bigger wins", "add up"], value: "bigger wins" },

@@ -699,3 +699,7 @@ Asked for by the human: the trials' presets C, D, DT, E and F are in the preset 
 5 games, tapping: 1 at the defaults, 4 on D. The human found D "too easy" and prefers the defaults. On D the board never had more than 2 computer snakes alive at once (most at once 0, 2, 2, 1), although the human cut itself 2 to 14 times a game, at 79 to 216 body points (mostly 90-150). With a cut share of 0.32 and a starving length of 34, a cut-off piece needs about 51 body points to live, so most of the human's self-cuts made snakes that died at birth and the board stayed nearly empty. Survival on D: 19, 74, 81 and 166 s; no clear on the strict measure (never 3+ at once).
 
 Why the trials don't match: the bot grows to 160-270 body points before its first self-cut and so makes long, living pieces; the human cuts at about 100 and again often. The bot's ladder on D therefore describes a busier board than the human ever meets. Round 29 showed that a bot cutting itself early like the human comes much closer to the human's games at the defaults.
+
+#### Holding is the default (2026-12-01)
+
+From the human's decision: `turnBoostMethod` defaults to holding, `holdRampProfile` to curve, `holdRampCurve` to 0.7 and `holdSecondsToMostTurnRate` to 0.5; every other default is unchanged. The site loads the same prototype page, so it plays this way too. The bot harness sets `turnBoostMethod: "tapping"` under each job's own settings, so trials are unchanged; their results describe tapping, not the game's new default.

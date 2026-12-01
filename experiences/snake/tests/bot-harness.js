@@ -376,7 +376,9 @@
   // alive (and when), and counts. Ends at the player's death or at the time limit.
   window.playBotGame = (skill, settingsOverride, options = {}) => {
     const { timeStepSeconds = 1 / 20, secondsLimit = 300, view = [1174, 787], huntChance, botOverrides = {}, randomSwitches = false, switches: fixedSwitches = null, switchNames = null, settingSwitches = null } = options;
-    settings = { ...settingDefaults(), ...settingsOverride };
+    // The bot taps (it has no model of holding), so the trials keep tapping although the game's default is now
+    // holding (2026-12-01); a job can still set turnBoostMethod itself.
+    settings = { ...settingDefaults(), turnBoostMethod: "tapping", ...settingsOverride };
     // Round 6 (2026-12-01 night): game settings as switches. options.settingSwitches = { settingName: [offValue, onValue] };
     // each is on in a random half of the games and reported with the bot's switches.
     const settingSwitchStates = {};
