@@ -505,3 +505,21 @@ Share of games reaching each step at skills 0.2 / 0.4 / 0.6 / 0.8 / 1.0:
 The three weak-player levers together move every step down the skill range: with E the 0.2 bot clears in 41% of games (5% with D). But from 0.4 up, clearing is then flat (62 / 63 / 61 / 67%), and with food radius 13 and 12 on screen it falls from 0.4 to 0.6. Only cutting a computer snake still rises with skill. In other words, these levers make the game easier rather than spreading the steps over skills: there is a trade-off between how much the weakest bot reaches and how much better play is rewarded. Where the balance should be is the human's decision. How the bot's skill 0.2 compares with a real beginner is not known, so the skill scale itself is uncertain.
 
 Round 21 maps the space between D and E, 3,000 games per skill each: D with turning continuing 0.12 s; that and food radius 10; that and food on screen 9; and D with food radius 10 and food on screen 9.
+
+#### Round 21 results: between D and E (60,000 games, 3,000 per skill each, analysed 07:19)
+
+Share of games reaching each step at skills 0.2 / 0.4 / 0.6 / 0.8 / 1.0:
+
+| Configuration | Grew | Cut itself | Cut a computer snake | Cleared | Survival, s |
+|---|---|---|---|---|---|
+| D (round 20) | 40 / 74 / 93 / 98 / 95 | 24 / 70 / 93 / 98 / 95 | 3 / 22 / 56 / 76 / 86 | 5 / 31 / 64 / 64 / 71 | 156 / 213 / 184 / 131 / 147 |
+| D, turning continues 0.12 s (DT) | 44 / 75 / 93 / 96 / 94 | 42 / 84 / 95 / 98 / 95 | 4 / 19 / 50 / 72 / 83 | 9 / 39 / 65 / 65 / 71 | 163 / 210 / 201 / 176 / 170 |
+| DT, food radius 10 | 55 / 84 / 96 / 97 / 95 | 53 / 90 / 97 / 98 / 96 | 6 / 28 / 59 / 74 / 85 | 14 / 48 / 68 / 64 / 71 | 184 / 218 / 188 / 163 / 163 |
+| DT, food on screen 9 | 54 / 79 / 94 / 97 / 94 | 52 / 86 / 96 / 98 / 95 | 6 / 26 / 58 / 75 / 84 | 14 / 45 / 67 / 63 / 71 | 182 / 206 / 189 / 164 / 164 |
+| D, food radius 10, food on screen 9 | 63 / 86 / 95 / 99 / 94 | 54 / 85 / 96 / 99 / 95 | 12 / 42 / 65 / 78 / 86 | 19 / 48 / 63 / 62 / 67 | 200 / 211 / 154 / 114 / 134 |
+
+Lasting 30 s is within 2 points of clearing in every cell.
+
+Turning continuing 0.12 s mostly helps the step "cut itself" for weak bots (24 to 42% at 0.2) and makes survival at 0.8-1.0 much longer (131 to 176 s at 0.8), without lowering anything at the top. In every configuration so far, clearing at 0.6 to 1.0 lands at about 63-71%: the weak-player levers move 0.2 and 0.4 up towards this ceiling, so the more they help, the less of the skill range is left for clearing to rise in. The ceiling is set by the part with computer snakes, where the top bot still dies in about 30% of games.
+
+Round 22 looks for settings that separate 0.6 from 1.0 in that part: a random mix on DT (saved as preset-DT.json), skills 0.4-1.0, 8,000 games each: starting speed 230 to 260, speed gain 46 to 80 per minute, starving length 34 to 45, share lost at a cut 0.32 to 0.4, new snake grace 1.69 to 1.0 s, extra food per additional snake 3.56 to 2, computer turn smoothing 3 to 8.
