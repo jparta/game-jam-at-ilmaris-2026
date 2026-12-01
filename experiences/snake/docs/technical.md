@@ -536,3 +536,18 @@ Random mix on DT. Effects on the share that cleared the board alive at skills 0.
 One run worker timed out near the end and was restarted by the runner; all 32,000 games were recorded.
 
 Round 23 compares whole ladders, 3,000 games per skill each: DT; F = DT with starting speed 260 and speed gain 80 (saved as preset-F.json); F with food radius 10; F with food radius 10 and food on screen 9 (to give back to the weak players what the speed takes).
+
+#### Round 23 results: faster speed on DT (60,000 games, 3,000 per skill each, analysed 07:54)
+
+Share of games reaching each step at skills 0.2 / 0.4 / 0.6 / 0.8 / 1.0:
+
+| Configuration | Grew | Cut itself | Cut a computer snake | Cleared | Survival, s |
+|---|---|---|---|---|---|
+| DT | 44 / 77 / 93 / 96 / 95 | 40 / 85 / 95 / 97 / 95 | 3 / 21 / 50 / 74 / 84 | 9 / 41 / 65 / 65 / 72 | 165 / 211 / 200 / 173 / 172 |
+| F (DT, starting speed 260, speed gain 80) | 50 / 75 / 91 / 96 / 98 | 41 / 75 / 92 / 96 / 98 | 7 / 19 / 44 / 72 / 87 | 11 / 32 / 58 / 60 / 67 | 174 / 212 / 206 / 161 / 164 |
+| F, food radius 10 | 60 / 82 / 94 / 97 / 98 | 54 / 83 / 95 / 97 / 98 | 14 / 31 / 52 / 75 / 90 | 19 / 43 / 64 / 58 / 68 | 193 / 217 / 195 / 148 / 158 |
+| F, food radius 10, food on screen 9 | 70 / 87 / 95 / 97 / 98 | 67 / 88 / 96 / 98 / 98 | 26 / 41 / 60 / 76 / 91 | 31 / 51 / 65 / 54 / 68 | 202 / 211 / 175 / 138 / 154 |
+
+Faster speed lowers clearing at 0.4-0.8 (by 5 to 9 points) and a little at 1.0 (5 points), and raises the first steps at the ends (grew at 0.2 and at 1.0). From DT to F the rise from 0.4 to 1.0 grows only from 31 to 35 points. The food levers on top of F give the weak bots back their steps, but the dip at 0.8 (clearing below 0.6) appears again in both. A dip at 0.8 has been in most configurations since round 13; it is in the bot (at 0.8 several advanced traits are partly on), and how the bot's skill 0.8 compares with people is not known.
+
+Self-check for ruts: rounds 18-23 compared presets with the same measures, all with 1/30 s time steps, while the game runs at the screen's frame rate (usually 1/60 s). Round 24 checks that the time step does not change the results: DT and F at 1/60 s, 3,000 games per skill each, against round 23's 1/30 s.
