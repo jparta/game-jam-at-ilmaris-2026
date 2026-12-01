@@ -609,3 +609,9 @@ What the night found:
 On DT at skill 0.8 (1/30 s), each of the three advanced traits that are partly on at 0.8 set to skill 0.6's value or skill 1.0's value. Cleared: plain 63.8%; kill cut at 0.6's / 1.0's value 65.5 / 64.0%; defence 64.0 / 66.1%; sight across edges 64.7 / 65.7%. All within 2.3 points of plain (standard error of a difference about 1.8 points), so none of the three causes the dip on its own.
 
 Round 27 tries the two basic traits that set the bot's tempo: skill 0.8 with 0.6's or 1.0's reaction time and time between taps, 3,000 games per cell.
+
+#### Round 27 results: the dip at 0.8, tempo traits (15,000 games, 3,000 per cell, analysed 08:40)
+
+On DT at skill 0.8 (1/30 s). Cleared: plain 65.0%; with 0.6's reaction time 63.2% (cut a computer snake 62 against 74%); with 1.0's reaction time 65.9%; with 0.6's time between taps 65.9%; with 1.0's time between taps 59.8% (-5.2 points, about 2.9 standard errors). Faster taps are the only change here that lowers clearing at 0.8; with the faster reaction it is part of why the top skills gain little. Neither trait explains the dip alone, and no single trait tested in rounds 26-27 does. The dip is small (a few points) and may come from several traits together.
+
+From now on trials run with 12 workers instead of 14, so that they stay under 80% of the CPU (asked for by the human, 2026-12-01).
