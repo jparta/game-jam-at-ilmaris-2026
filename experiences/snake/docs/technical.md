@@ -289,3 +289,22 @@ Others:
 - Extra food per additional snake 1 instead of 2: no effect at any skill.
 
 Round 7 (designed from this) starts from the helpful values (share lost at a cut 0.25, starving below 30, computer turn rate 40, grace 1 s, 8 food on screen) and tests going further with each (0.4, 45, 30, 2 s, 10). It also tests more length for the weak (26 per food, shrinking 2), a faster speed gain (110), no pause after cutting, and three computer-snake steering settings: most turn rate from tapping 4 x instead of 6 x, aiming off the food by up to 25 instead of 15 degrees, and starting to tap within 150 instead of 250 px. Each is switched in a random half of the games, at 0.2-1.0, 50,000 games each.
+
+#### Round 7 results (250,000 games, 50,000 per skill, 1/30 s, the plain bot; analysed 02:12)
+
+The new starting point (share lost at a cut 0.25, starving below 30, computer turn rate 40, grace 1 s, 8 food on screen, the rest default) with the twelve switches at random is much easier than the defaults: cleared 17% / 35% / 52% / 52% / 56% at 0.2 / 0.45 / 0.7 / 0.85 / 1.0 (round 6: 0 / 3 / 16 / 21 / 26). Skill 0.2 grows in 52% of games instead of 2%, mostly from the length switches below. The top three skills now clear about equally often, so the last step no longer rewards getting better from 0.7 on.
+
+Going further (cleared, at 0.2 / 0.45 / 0.7 / 0.85 / 1.0):
+- Share lost at a cut 0.4 instead of 0.25: +0.9 / +3.7 / +8.7 / +9.8 / +6.5; cut a computer snake -4 to -7 at every skill. It helps everyone from 0.45 on.
+- Starving below 45 instead of 30: -5.0 / -2.8 / +3.4 / +2.8 / +0.1; grew -3 to -9. It now hurts the weak and stops helping the top.
+- Computer turn rate 30 instead of 40: +0.6 / +2.4 / +5.0 / +4.4 / +1.7.
+- Grace 2 s instead of 1 s: +0.8 / +1.2 / +2.1 / +2.6 / +2.2.
+- 10 food on screen instead of 8: +8.6 / +7.2 / -1.2 / -1.3 / -2.0; grew +14 at 0.2.
+- 26 body points per food instead of 20: +14.3 / +10.8 / -4.6 / -7.2 / -4.8. Shrinking 2 instead of 3: +19.1 / +14.6 / -3.2 / -4.1 / -1.6. Both together less than the sum (cleared -10.0 beyond the two alone at 0.45). More length helps the weak and hurts the strong, as in round 6.
+- Speed gain 110 instead of 75: +2.1 at 1.0 only.
+- No pause after cutting: no effect.
+- Computer snakes' steering: most turn rate from tapping 4 x instead of 6 x: +4.1 / +3.5 at 0.7 / 0.85; aiming off the food by up to 25 degrees instead of 15: +2.7 / +3.7 / +2.3 at 0.7 / 0.85 / 1.0; tapping within 150 px instead of 250: +4.1 / +3.6 at 0.7 / 0.85. These make computer snakes worse at eating, which helps the middle skills most.
+
+So the settings sort into three kinds of levers: the length economy (food length, shrinking, food on screen) moves the weak and the strong in opposite directions; the cost of cuts and the computer snakes' competence move everyone from 0.45 on in the same direction; starving length is a weak lever past 30.
+
+Round 8 (designed from this): the preset search again, now at 1/30 s and with food every 0.75 s (no longer searched, the human's choice), with wider ranges where rounds 6 and 7 found effects (share lost at a cut up to 0.4; grace 0.5-2 s and speed gain 40-110 added). 300 random configurations, 100 games per skill each (150,000 games), scored by search-presets.py as before. The score's targets (half the games reaching each step at evenly spaced skills) were chosen by the agent, not the human.

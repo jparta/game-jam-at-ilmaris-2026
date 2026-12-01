@@ -37,17 +37,20 @@ RANGES = {
     "computerTappingDistancePixels": (100, 350, float),
     "computerMaximumTurnRateMultiplier": (2.5, 7, float),
     "computerSlowsWithinDegreesOfCourse": (5, 20, float),
-    "shareLostAtCut": (0.05, 0.25, float),
+    "shareLostAtCut": (0.05, 0.4, float),  # up to 0.4 since 2026-12-01 (round 6-7: higher helps the top)
     "extraFoodPerAdditionalSnake": (1, 4, float),
     "foodOnScreen": (4, 10, int),
     "bodyPointsGainedPerFood": (12, 35, int),
     "shrinkBodyPointsPerSecond": (1.5, 5, float),
-    "secondsBetweenFoodSpawns": (0.3, 1.5, float),
+    # secondsBetweenFoodSpawns is no longer searched: the human chose 0.75 s (2026-12-01).
+    "newSnakeGraceSeconds": (0.5, 2, float),  # added 2026-12-01 (rounds 6-7)
+    "speedGainPerMinute": (40, 110, float),  # added 2026-12-01 (rounds 6-7)
 }
 SHORT = {"minimumLivingBodyPointCount": "starve", "computerTurnRateDegreesPerSecond": "turn", "computerRandomOffsetDegrees": "offset",
          "computerTappingDistancePixels": "tapDist", "computerMaximumTurnRateMultiplier": "tapMax", "computerSlowsWithinDegreesOfCourse": "slow",
          "shareLostAtCut": "cutLoss", "extraFoodPerAdditionalSnake": "extraFood", "foodOnScreen": "food", "bodyPointsGainedPerFood": "foodLength",
-         "shrinkBodyPointsPerSecond": "shrink", "secondsBetweenFoodSpawns": "foodEvery"}
+         "shrinkBodyPointsPerSecond": "shrink", "secondsBetweenFoodSpawns": "foodEvery",
+         "newSnakeGraceSeconds": "grace", "speedGainPerMinute": "speedGain"}
 LONG = {v: k for k, v in SHORT.items()}
 
 def random_configuration(rng):
@@ -100,13 +103,18 @@ def score(m, default_lone):
 if sys.argv[1] == "jobs":
     stage, jobs_path = int(sys.argv[2]), sys.argv[3]
     if stage == 1:
-        rng = random.Random(20261201)
-        configurations, games = [{}] + [random_configuration(rng) for _ in range(139)], 50
+        # Optional: python search-presets.py jobs 1 jobs.json [configurations] [games] [seed]
+        count = int(sys.argv[4]) if len(sys.argv) > 4 else 140
+        rng = random.Random(int(sys.argv[6]) if len(sys.argv) > 6 else 20261201)
+        configurations, games = [{}] + [random_configuration(rng) for _ in range(count - 1)], (int(sys.argv[5]) if len(sys.argv) > 5 else 50)
     else:
         configurations = [{}] + [c for c in json.load(open(sys.argv[4], encoding="utf-8")) if c]
         games = 250 if stage == 2 else 400
     suffix = "" if stage < 3 else " (repeat)"
-    jobs = [{"id": f"{name_of(c)}{suffix} | skill {s}", "skill": s, "settings": c, "games": games} for c in configurations for s in SKILLS]
+    # 1/30 s steps (2026-12-01: the default 1/20 s biased the results; 1/30, 1/60 and 1/120 agree). Big
+    # configurations are split into jobs of at most 100 games so the workers share the load.
+    jobs = [{"id": f"{name_of(c)}{suffix} | skill {s}", "skill": s, "settings": c, "games": min(100, games - start),
+             "options": {"timeStepSeconds": 1 / 30}} for c in configurations for s in SKILLS for start in range(0, games, 100)]
     json.dump(jobs, open(jobs_path, "w", encoding="utf-8"))
     print(f"{len(configurations)} configurations, {sum(j['games'] for j in jobs)} games")
 else:
