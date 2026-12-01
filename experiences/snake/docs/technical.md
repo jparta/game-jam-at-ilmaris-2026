@@ -491,3 +491,17 @@ Effects on the share that cleared the board alive, switch on minus off, at skill
 More and bigger food makes the time alone shorter at every skill (the player grows and cuts itself sooner) and the time with computer snakes shorter from 0.6 up.
 
 Preset E = D + food radius 11, food on screen 10, turning continues after release 0.12 s (saved in the scratchpad as preset-E.json; player turn rate is left at 57.3 because of the fall at 1.0). Round 20 compares whole ladders, 3,000 games per skill each: D, E, and E with food radius 13 and food on screen 12.
+
+#### Round 20 results: D against E (45,000 games, 3,000 per skill each, analysed 06:59)
+
+Share of games reaching each step at skills 0.2 / 0.4 / 0.6 / 0.8 / 1.0:
+
+| Configuration | Grew | Cut itself | Cut a computer snake | Lasted 30 s | Cleared | Survival, s |
+|---|---|---|---|---|---|---|
+| D | 40 / 74 / 93 / 98 / 95 | 24 / 70 / 93 / 98 / 95 | 3 / 22 / 56 / 76 / 86 | 4 / 28 / 62 / 63 / 67 | 5 / 31 / 64 / 64 / 71 | 156 / 213 / 184 / 131 / 147 |
+| E (D + food radius 11, food on screen 10, turning continues 0.12 s) | 79 / 92 / 98 / 97 / 97 | 79 / 94 / 99 / 99 / 97 | 30 / 50 / 69 / 76 / 87 | 37 / 61 / 64 / 61 / 66 | 41 / 62 / 63 / 61 / 67 | 210 / 189 / 145 / 133 / 141 |
+| E, food radius 13, food on screen 12 | 93 / 97 / 99 / 98 / 97 | 93 / 98 / 100 / 100 / 97 | 57 / 64 / 73 / 79 / 88 | 53 / 62 / 57 / 59 / 64 | 54 / 62 / 55 / 57 / 66 | 169 / 132 / 104 / 101 / 102 |
+
+The three weak-player levers together move every step down the skill range: with E the 0.2 bot clears in 41% of games (5% with D). But from 0.4 up, clearing is then flat (62 / 63 / 61 / 67%), and with food radius 13 and 12 on screen it falls from 0.4 to 0.6. Only cutting a computer snake still rises with skill. In other words, these levers make the game easier rather than spreading the steps over skills: there is a trade-off between how much the weakest bot reaches and how much better play is rewarded. Where the balance should be is the human's decision. How the bot's skill 0.2 compares with a real beginner is not known, so the skill scale itself is uncertain.
+
+Round 21 maps the space between D and E, 3,000 games per skill each: D with turning continuing 0.12 s; that and food radius 10; that and food on screen 9; and D with food radius 10 and food on screen 9.
