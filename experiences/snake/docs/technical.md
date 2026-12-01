@@ -354,3 +354,23 @@ Cleared, in points, at skills 0.2 / 0.4 / 0.6 / 0.8 / 1.0 (base, all switches at
 - No effect: computer snakes' top speed 300 instead of 1000 px a second, mutation shares, computer random steering after 720 degrees (+2.6 at 0.8 only).
 
 Round 12 (designed from this): the same configuration with food radius 7.5, and twelve switches: food radius 9; starting speed 230 (since 170 was harder); 6 food on screen; player turn rate 50; turning continues 0.02 s; turn rate smoothing 30; most turn rate from tapping 10 x; 15 per food; shrinking 3.2; starving below 28; share lost at a cut 0.32; grace 1.2 s. Skills 0.2-1.0, 40,000 games each.
+
+#### Round 12 results (200,000 games, analysed 05:08)
+
+Base (the round 9 configuration with food radius 7.5, the twelve switches at random): cleared 0 / 5 / 30 / 48 / 53% at 0.2 / 0.4 / 0.6 / 0.8 / 1.0. Three of the switches take length away (6 food on screen, 15 per food, shrinking 3.2), so in half or more of the games the weak bots starve.
+
+Cleared, in points, at 0.2 / 0.4 / 0.6 / 0.8 / 1.0:
+- Food radius 9 instead of 7.5: +0.3 / +3.5 / +6.6 / -2.0 / 0.0. Grew +4 / +13 / +9 at 0.2-0.6.
+- Less length (6 food on screen; 15 per food; shrinking 3.2): each -0.4 / -6 to -7 / -9 to -13 at 0.2-0.6, and +1.4 to +4.3 at 0.8-1.0. The same trade as rounds 6 and 7.
+- Share lost at a cut 0.32 instead of 0.24: 0 / 0 / +2.0 / +7.2 / +7.9. A lever for the top only.
+- Starving below 28 instead of 34: 0 / +0.9 / +1.6 / -6.5 / -7.1. Lower helps 0.4-0.6 a little and hurts the top.
+- Starting speed 230 instead of 200: +0.1 / +0.6 / -1.5 / +1.7 / +4.3.
+- Player turn rate 50 instead of 57.3: -0.7 / -1.6 / -3.8 / +1.3 at 0.4 / 0.6 / 0.8 / 1.0. Turning continues 0.02 s instead of 0.05 s: -1.2 / -2.6 / 0 / -2.5 at 0.4 / 0.6 / 0.8 / 1.0.
+- Grace 1.2 s instead of 1.69 s: about -1 to -2 at 0.6-1.0.
+- No effect: turn rate smoothing 30, most turn rate from tapping 10 x.
+
+Taken together, rounds 6-12 show levers that act mostly on one end of the skill range:
+- Weak players (0.2-0.6): food size, food on screen, length per food and shrinking (more length helps the weak; at the top, less length helps), the player's turn rate and how long turning continues after release.
+- Strong players (0.8-1.0): share lost at a cut, starving length, the computer snakes' competence (turn rate, aiming offset, tapping distance and multiplier), the grace of new snakes, speed gain and starting speed.
+
+Round 13: six configurations compared directly, 3,000 games per skill each (0.2, 0.4, 0.6, 0.8, 1.0), to show whole ladders: the defaults; the round 9 configuration; it with food radius 7.5; with 9; with 9 and share lost at a cut 0.32; and with those and starting speed 230.
