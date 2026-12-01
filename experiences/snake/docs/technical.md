@@ -523,3 +523,16 @@ Lasting 30 s is within 2 points of clearing in every cell.
 Turning continuing 0.12 s mostly helps the step "cut itself" for weak bots (24 to 42% at 0.2) and makes survival at 0.8-1.0 much longer (131 to 176 s at 0.8), without lowering anything at the top. In every configuration so far, clearing at 0.6 to 1.0 lands at about 63-71%: the weak-player levers move 0.2 and 0.4 up towards this ceiling, so the more they help, the less of the skill range is left for clearing to rise in. The ceiling is set by the part with computer snakes, where the top bot still dies in about 30% of games.
 
 Round 22 looks for settings that separate 0.6 from 1.0 in that part: a random mix on DT (saved as preset-DT.json), skills 0.4-1.0, 8,000 games each: starting speed 230 to 260, speed gain 46 to 80 per minute, starving length 34 to 45, share lost at a cut 0.32 to 0.4, new snake grace 1.69 to 1.0 s, extra food per additional snake 3.56 to 2, computer turn smoothing 3 to 8.
+
+#### Round 22 results: levers that could separate 0.6 from 1.0 (32,000 games, 8,000 per skill, analysed 07:33)
+
+Random mix on DT. Effects on the share that cleared the board alive at skills 0.4 / 0.6 / 0.8 / 1.0 (* = passes Holm at 0.01; full output in the scratchpad's round22-analysis.txt). Averaged over the mix, clearing is 26 / 54 / 59 / 67%.
+- Speed gain 46 to 80 per minute: -3.7 / -6.4* / +0.9 / +0.2. It hurts the middle skills only: it spreads the ladder.
+- Starting speed 230 to 260: -1.6 / -3.2 / -0.5 / +3.4; at 1.0 every step rises (+3 to +7, cut a computer snake +7.0*); at 0.4 cut itself -6.5*. It also spreads the ladder.
+- Starving length 34 to 45: -14.9* / -12.2* / -2.7 / -8.1*; hurts everyone, least at 0.8.
+- Share lost at a cut 0.32 to 0.4: -4.1 / -3.2 / +3.2 / -1.5 (none significant); cut a computer snake -8.0* at 0.6.
+- No effect: new snake grace 1.69 to 1.0 s, extra food per additional snake 3.56 to 2, computer turn smoothing 3 to 8.
+
+One run worker timed out near the end and was restarted by the runner; all 32,000 games were recorded.
+
+Round 23 compares whole ladders, 3,000 games per skill each: DT; F = DT with starting speed 260 and speed gain 80 (saved as preset-F.json); F with food radius 10; F with food radius 10 and food on screen 9 (to give back to the weak players what the speed takes).
