@@ -342,3 +342,15 @@ Unlike round 5 (the default settings), the top bot's fast tapping does not work 
 Length control at 150 and curling to cut itself at 120 hurt 0.6-0.9 (length control: cleared -12.0 to -4.6; curling: -18.0 to -5.3) and help 1.0 (+6.1 and +9.8). Both together hurt much less than the sum at 0.6-0.8 (+8.9 to +12.2 beyond the two alone). Wrap sight helps every skill (+2.6 to +4.5); preferring targets ahead helps 0.6-0.8 (+2.6 to +3.8); finishing the last one helps 0.7-1.0 (+2.4 to +3.7); defence helps only 1.0 (+3.8); retreating from crowds does nothing.
 
 Round 11 (designed from this, and a check for a rut: rounds 6-10 used only settings already searched): twelve settings not tried before, on the same configuration, at skills 0.2-1.0, 40,000 games each: food radius 9 instead of 6 px; starting speed 170 instead of 200; player turn rate 75 instead of 57.3 degrees a second; turning continues 0.12 s instead of 0.05 s after release; turn rate smoothing 12 instead of 22; easing single presses on; extra turn rate per tap 0.7 instead of 1; 10 food on screen instead of 8; computer snakes at most 300 instead of 1000 px a second; mutation at most 0.25 instead of 0.1 and at least 0 instead of 0.05; computer random steering after 720 instead of 360 degrees.
+
+#### Round 11 results: settings not tried before (200,000 games, analysed 04:27)
+
+Cleared, in points, at skills 0.2 / 0.4 / 0.6 / 0.8 / 1.0 (base, all switches at random: 5 / 19 / 37 / 41 / 43%):
+- Food radius 9 instead of 6 px: +6.1 / +15.3 / +6.8 / -5.3 / +0.4; grew +26 / +32 / +21 / +10 / +8. The strongest help for weak players found so far, at a small cost at 0.8. The weak bot's aim error is large, and bigger food forgives it.
+- 10 food on screen instead of 8: +3.7 / +6.6 / +3.1 / -1.4 / +0.9.
+- Player turn rate 75 instead of 57.3 degrees a second: +3.3 / +5.1 / +0.6 / -1.4 / -4.2. Turning continues 0.12 s instead of 0.05 s after release: +4.4 / +6.7 / -0.2 / -3.7 / -1.3. Both make cutting itself much easier for weak players (cut itself +18 to +34 at 0.2-0.4) and cost the top.
+- Starting speed 170 instead of 200: -0.4 / +0.9 / -4.2 / -6.0 / -3.5. Slower is harder from 0.6 up.
+- Harmful at nearly every skill: easing single presses (-2.6 / -7.1 / -7.0 / -1.5 / -3.6), turn rate smoothing 12 instead of 22 (-0.9 to -3.5), extra turn rate per tap 0.7 instead of 1 (-4.0 / -9.0 / -4.0 / +0.9 / -1.8).
+- No effect: computer snakes' top speed 300 instead of 1000 px a second, mutation shares, computer random steering after 720 degrees (+2.6 at 0.8 only).
+
+Round 12 (designed from this): the same configuration with food radius 7.5, and twelve switches: food radius 9; starting speed 230 (since 170 was harder); 6 food on screen; player turn rate 50; turning continues 0.02 s; turn rate smoothing 30; most turn rate from tapping 10 x; 15 per food; shrinking 3.2; starving below 28; share lost at a cut 0.32; grace 1.2 s. Skills 0.2-1.0, 40,000 games each.
