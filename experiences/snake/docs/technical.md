@@ -652,3 +652,19 @@ The human (78 / 32 / 11%, median survival 30 s, first computer snake at 9 s) now
 The bot harness now reports, for every game, `clears` (each time the board empties: when, the most computer snakes alive at once since it was last empty, and the player's cuts of computer snakes so far), `computerSnakesCreated` (all computer snakes created, alive at once or not) and `computerSnakesBornStarving` (those shorter than the starving length at birth, which die at once and are never counted among the snakes alive). The human asked for the total created. `maximumComputers` and the other counts of computer snakes are the most alive at the same moment.
 
 Checked on 20 games of preset D at skill 0.8 with the bot cutting itself above 100 body points: 7 to 21 computer snakes created per game, and every one but one was born starving. With a cut share of 0.32 and a starving length of 34, a piece cut from a snake about 100 body points long is too short to live, so in the presets cutting early only makes snakes that die at birth. Round 30 started before this count existed and does not have it.
+
+#### Round 30 results: presets C-F, growing first against cutting itself above 100 (50,000 games, 1,000 per cell, 1/60 s)
+
+Clearing counted four ways, at skills 0.2 / 0.4 / 0.6 / 0.8 / 1.0, for the bot growing first (its usual play):
+
+| Preset | Any clear | Clear after a player cut | Clear after 2+ alive at once | After 3+ at once |
+|---|---|---|---|---|
+| C | 5 / 26 / 51 / 51 / 54 | 2 / 9 / 32 / 42 / 51 | 1 / 3 / 12 / 18 / 30 | 0 / 1 / 1 / 5 / 12 |
+| D | 6 / 30 / 63 / 63 / 65 | 1 / 10 / 36 / 50 / 60 | 1 / 4 / 12 / 23 / 43 | 0 / 1 / 2 / 4 / 19 |
+| DT | 14 / 44 / 61 / 58 / 68 | 3 / 14 / 37 / 45 / 61 | 1 / 3 / 11 / 17 / 34 | 0 / 0 / 1 / 3 / 8 |
+| E | 39 / 63 / 57 / 56 / 62 | 15 / 31 / 41 / 47 / 57 | 4 / 10 / 15 / 21 / 34 | 1 / 1 / 3 / 5 / 13 |
+| F | 16 / 36 / 55 / 55 / 60 | 3 / 11 / 27 / 44 / 51 | 1 / 4 / 10 / 16 / 30 | 1 / 1 / 1 / 3 / 8 |
+
+"Any clear", the measure used in every round before this one, is mostly the first computer snake dying on its own (starving soon after birth) within seconds; it is flat from 0.6 up. Counting only clears after the player has cut a computer snake, or after two or more were alive at once, gives ladders that rise steadily with skill, including from 0.6 to 1.0. Which of these is the ladder's "clear the board" is the human's decision. "Lasted 30 s after the first computer snake" follows "any clear" closely, likely for the same reason: a game where the first snake dies at once and the player lives on for 30 s counts.
+
+Cutting itself above 100 body points does not work in the presets: with cut share 0.32 and starving length 34 nearly every new snake is born starving (see the count above), so the bot cuts a computer snake in at most 36% of games and clears after a player cut in at most 29%. The human's own 37 games, counted the strict ways: a clear after a player cut in 1 game (3%), after 2+ alive at once in none.
