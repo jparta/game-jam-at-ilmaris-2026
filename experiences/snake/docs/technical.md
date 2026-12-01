@@ -689,3 +689,7 @@ Lasted 30 s is now 30 seconds alive with a computer snake on the board, added up
 #### The human's games with press-length turning (recordings 2026-12-01-09-28-35)
 
 16 games at the prototype defaults (cut share 0.1, speed gain 75) with press-length turning, the human trying its settings. The last 7, which the human called "quite fun": holding only, ramp "curve" 0.7 (a little fast first), 0.5 s to the most (8×), starting over on every press. Key presses fell from a median 199 a minute (the morning's tapping games) to 88. On the strict ladder: grew 6%, cut itself 100%, cut a computer snake 88%, lasted 30 s 19%, cleared 0%; median survival 26 s.
+
+#### Presets C to F in the menu (2026-12-01)
+
+Asked for by the human: the trials' presets C, D, DT, E and F are in the preset menu after the six older ones. Each sets every setting that any of the five changes (where a preset leaves one at the default, such as C's computer turn smoothing 20, the default is written out), so choosing one after another gives exactly that preset. Every other setting, such as turning by holding, stays as it is, as with the older presets. Checked headlessly: choosing D kept "turn sharper by: holding"; choosing C after D put the computer turn smoothing back to 20 and the full tapping angle to 45; moving a slider shows "(none matches)"; a game ran 10 s on F without page errors. The presets were measured with the bot tapping, not holding.
