@@ -324,3 +324,11 @@ The best stage-1 configuration fell from 63.5 to 45.4 in stage 2. At 100 games p
 In every good configuration, clearing grows little from 0.6 to 0.8, and the survival time falls from 0.6 to 0.8 (for example 212 to 118 s). The bot's hunting grows with its skill (its chance to hunt equals its skill), so the 0.8 bot cuts more computer snakes and meets more of them. Whether people get worse at surviving as they start hunting more is not known; the dip may be a property of the bot.
 
 Round 9: a local search around the two best configurations (50 and 28 neighbours, each setting changed by up to 20% in half of them), 250 games per skill each, 101,250 games.
+
+#### Round 9 results: local search (analysed 03:06)
+
+The 78 neighbours (each setting changed by up to 20% in half of them) did not beat their parents reliably. The parents' own scores moved a lot between runs of 250 games per skill: the best of round 8 scored 52.4 there and 38.6 here, and the second 45.4 there and 75.7 here. The score is noisy because the shares of the last steps are almost flat from skill 0.6 to 1.0, near 50%; on a flat curve the skill where it crosses 50% swings with a few games. So a search on this score mostly chases noise once configurations are this close. Better ladders need the last steps to rise more steeply with skill, not a finer search.
+
+The configuration that was second in round 8 (starve 34, computer turn rate 58.2, offset 25.6, tapping distance 153, most turn rate from tapping 6.7, slows within 10.9 degrees, share lost at a cut 0.24, extra food 3.56, 8 food on screen, 18 per food, shrinking 2.64, grace 1.69 s, speed gain 45.8) has been in the top two in both runs (500 games per skill in all): cleared about 0 / 6 / 44 / 48 / 52% at 0.2 / 0.4 / 0.6 / 0.8 / 1.0.
+
+Round 10 asks why the last steps are flat at the top, on that configuration: ten of the bot's switches at random (half the hunting, slower taps, slower reactions, defence, wrap sight, curling to cut itself at 120 with an empty board, length control at 150, preferring targets ahead, finishing the last one, retreating from crowds), at skills 0.6, 0.7, 0.8, 0.9 and 1.0, 30,000 games each.
