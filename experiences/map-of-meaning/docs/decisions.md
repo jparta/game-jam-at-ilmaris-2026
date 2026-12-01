@@ -49,3 +49,4 @@
 - **2026-11-30 — Word editing.** Decided by the human: the shown word can be edited by typing; both editing and the reset button stay.
 - **2026-11-30 — Caladea downloaded.** Approved by the human. Its licence turned out to be the SIL Open Font License (not Apache); the font is served with the page and the licence file is kept next to it.
 - **2026-11-30 — Same size for bigger words, to try.** Asked for by the human: a flag that makes every bigger word the same size.
+- **2026-12-01 — No reset button.** Decided by the human: Map of Meaning has no reset button (this goes against the earlier decision that every experience has one). The agent also removed the check for a complete network, which only the button used.

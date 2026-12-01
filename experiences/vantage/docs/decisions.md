@@ -24,3 +24,8 @@
 ## 2026-11-28 (sixth round)
 
 - **Reset button.** Decided by the human: every experience has the reset button, with the same fade. Vantage already had it.
+
+## 2026-12-01
+
+- **Density from the whole screen only.** Decided by the human: the part of the density measured around the newest dot is removed, because the zoom was jittery.
+- **Settings in the panel.** Asked for by the human: Vantage's settings can be set in the prototype's panel. The agent chose which: every tuning value except the dot size, which the human decided earlier can't be changed.

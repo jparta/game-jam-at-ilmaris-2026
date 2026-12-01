@@ -61,7 +61,7 @@ In a headless test of "light" at depth 3 (64 labels), no two labels overlapped. 
 - The view zooms and pans to fit every visible label, keeping at least 5% of the view's width (and height) between the labels and the edges. It never zooms in past 100%.
 - The exper can move the view (2026-11-30): on a trackpad, two fingers pan and pinching zooms; with a mouse, the wheel zooms and dragging pans. Zooming keeps the point under the pointer in place, from x0.05 to x4. Once the exper moves the view, the automatic fitting stops until a new word starts or typing resets the view. The browser reports a pinch as a wheel event with ctrlKey set. A mouse wheel and a two-finger scroll are both plain wheel events; a mouse wheel is told apart by its coarse steps (line or page units, or purely vertical whole steps of 50 pixels or more), so a very fast two-finger swipe can zoom instead of pan.
 - Typing a new character after a network is shown clears it and starts a new word.
-- A reset button in the top-right corner fades in 8 seconds after a network starts, as in the other experiences, and goes back to typing with an empty word.
+- No reset button (removed by the human on 2026-12-01). Backspace empties the word.
 - While typing, the word's right edge is at the world origin; in the network, the typed word's center is. When the network starts, the camera moves by half the word's width, so the word stays where it was on screen. Before 2026-11-28 the word jumped sideways, which with "Garfield" was the only thing that happened: its page has a translation table, but with no Finnish, German or French entries, so the network has no other nodes. The human decided it should flash red, as for a word that isn't found.
 
 ### Credit
@@ -104,10 +104,9 @@ Earlier check (same day, before the methods replaced each other): with a made-up
 - Why English always works: everything comes from the English Wiktionary. Its English pages hold the translation tables, and its pages for other languages' words define them in English, so English is the hub between every pair of languages; it is not one of the chosen languages.
 - Page titles: translation tables can mark a word with signs its page title leaves out. For Arabic and Persian the vowel marks, for Latin macrons and breves, for Russian and Ukrainian stress marks are dropped before the page is fetched or linked; the word is still shown as written. Before this, Arabic words had no neighbours. Arabic glosses then come from the page for every vowelling of those letters (for نُور "light": also flower, blossom).
 - Known: Japanese glosses can pick up words from inside a definition's explanation (光 gave "physically", "perceived" before "light").
-- Reset button: fades in once the network is complete to the current depth (no word within the depth waiting to appear, and every visible word above the depth limit has its neighbours). Checked with "light" at depth 4: it appeared after 9.4 s with 80 words.
 - Clicking a word (press and release with less than 5 px of movement in between, so not a drag) opens `https://en.wiktionary.org/wiki/<page title>#<language name>` in a new tab.
 
-Word editing (2026-11-30): while a network is shown, a typed character or Backspace takes its word back to typing (the network goes, the word stays, back at the typing position) and applies the key; Enter looks the edited word up. The reset button stays, for starting from an empty word. Before, typing a character started a new word from that character. Checked: "light", Backspace, "s" gave "lighs".
+Word editing (2026-11-30): while a network is shown, a typed character or Backspace takes its word back to typing (the network goes, the word stays, back at the typing position) and applies the key; Enter looks the edited word up. Before, typing a character started a new word from that character. Checked: "light", Backspace, "s" gave "lighs".
 
 ## Changes on 2026-11-30 (latest)
 

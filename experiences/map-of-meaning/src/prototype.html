@@ -10,12 +10,6 @@
   @font-face { font-family: "Caladea"; font-weight: bold; src: url("fonts/Caladea-Bold.ttf") format("truetype"); }
   html, body { margin: 0; height: 100%; overflow: hidden; background: #ffffff; font: 12px system-ui, sans-serif; }
   canvas { display: block; width: 100%; height: 100%; }
-  #reset-button {
-    position: fixed; top: 16px; right: 16px; width: 36px; height: 36px; padding: 0;
-    border: 0; background: transparent; cursor: pointer;
-    opacity: 0; pointer-events: none; transition: opacity 1.5s ease-in; /* fading out (halved on 2026-11-30) */
-  }
-  #reset-button.visible { opacity: 1; pointer-events: auto; transition: opacity 3s ease-in; } /* fading in */
   #credit {
     position: fixed; left: 0; bottom: 0; padding: 2px 6px; font-size: 11px; color: #333;
     background: rgba(255, 255, 255, 0.7);
@@ -35,12 +29,6 @@
 </head>
 <body>
 <canvas id="canvas"></canvas>
-<button id="reset-button" type="button" aria-label="Start over">
-  <svg viewBox="0 0 36 36" width="36" height="36" aria-hidden="true">
-    <path d="M27 18a9 9 0 1 1-2.64-6.36" fill="none" stroke="#000" stroke-width="3"/>
-    <path d="M26 6v8h-8" fill="none" stroke="#000" stroke-width="3"/>
-  </svg>
-</button>
 <div id="credit">Translations: <a href="https://en.wiktionary.org/" target="_blank" rel="noopener">Wiktionary contributors</a>, <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a></div>
 <div id="prototype-controls">
   <span id="readout"></span>
@@ -315,9 +303,6 @@ const VIEW_MARGIN_FRACTION = 0.05;            // labels stay at least 5% of the 
 const TYPED_WORD_RIGHT_EDGE_FRACTION = { x: 0.35, y: 0.5 };
 const MINIMUM_DEPTH = 1, MAXIMUM_DEPTH = 8;
 const NOT_FOUND_FLASH_SECONDS = 0.8;
-// The reset button fades in once the network is complete to the current depth (decided by the human,
-// 2026-11-30; it was 8 seconds after the network started): every visible word above the depth limit has
-// its neighbours, and no word within the limit is waiting to appear.
 
 const canvas = document.getElementById("canvas");
 const context = canvas.getContext("2d");
@@ -422,12 +407,6 @@ function updateLabelSizes(elapsedSeconds) {
 }
 const isVisible = node => node.revealed && node.depth <= depthLimit;
 function forEachVisible(callback) { for (const node of networkNodesByKey.values()) if (isVisible(node)) callback(node); }
-function isNetworkComplete() {
-  if (revealQueue.some(node => node.depth <= depthLimit)) return false;
-  let complete = true;
-  forEachVisible(node => { if (node.depth < depthLimit && !node.childrenReceived) complete = false; });
-  return complete;
-}
 
 async function requestChildren(node) {
   if (node.childrenRequested || node.depth >= depthLimit) return;
@@ -473,10 +452,7 @@ async function startWithTypedWord() {
   networkNodesByKey.set(nodeKey(word, language), rootNode);
   requestChildren(rootNode);
 }
-function clearToTyping() { startCount++; rootNode = null; hoveredLanguage = null; revealQueue = []; networkNodesByKey = new Map(); networkEdges = []; typedWord = ""; resetCamera(); resetButton.classList.remove("visible"); }
-// Starts over at typing; the button keeps no focus, so typing goes on working after a click.
-const resetButton = document.getElementById("reset-button");
-resetButton.addEventListener("click", () => { resetButton.blur(); clearToTyping(); });
+function clearToTyping() { startCount++; rootNode = null; hoveredLanguage = null; revealQueue = []; networkNodesByKey = new Map(); networkEdges = []; typedWord = ""; resetCamera(); }
 
 function changeDepthLimit(newLimit) {
   depthLimit = Math.max(MINIMUM_DEPTH, Math.min(MAXIMUM_DEPTH, newLimit));
@@ -874,7 +850,6 @@ function update(elapsedSeconds) {
   notFoundFlashSeconds = Math.max(0, notFoundFlashSeconds - elapsedSeconds);
   if (rootNode) {
     secondsSinceNetworkStarted += elapsedSeconds;
-    if (isNetworkComplete()) resetButton.classList.add("visible");
     secondsUntilNextReveal -= elapsedSeconds;
     while (secondsUntilNextReveal <= 0 && revealQueue.length) {
       const node = revealQueue.find(candidate => candidate.depth <= depthLimit);

@@ -8,17 +8,15 @@ Each dot keeps a fixed radius in world units, set when it is added so that it ap
 
 ### Density
 
-Density = 75% of A plus 25% of C (decided by the human):
-- A: the share of the whole screen that is covered, overlaps counted once.
-- C: the covered share inside a square around the newest dot, with sides 30% of the screen's shorter side.
+Density is the share of the whole screen that is covered, overlaps counted once. It is measured every frame by drawing the dots onto an offscreen canvas (4 times smaller than the screen by default) and counting the covered pixels.
 
-Both are measured every frame by drawing the dots onto an offscreen canvas 4 times smaller than the screen and counting the covered pixels.
+Until 2026-12-01 a quarter of the density was the covered share inside a square around the newest dot. The human removed it because the zoom was jittery: every new dot moved that square, so the density jumped and the zoom went back and forth. In a headless test (one minute of automatic adding at 2 dots per second, the same random positions) the zoom changed direction 72 times before and 0 times after.
 
 ### Starting maximum density
 
-At the start (and after a reset), the maximum is set so that the fifth dot that doesn't overlap the others starts the zoom-out. One dot alone is measured the same way as the real density, so sampling errors don't move the threshold. With n separate dots, A is about n times one dot's share and C is one dot's share (only the newest dot is inside its square). The maximum sits halfway between the densities of four and five dots: 0.75 × 4.5 × one dot's A + 0.25 × one dot's C.
+At the start (and after a reset), the maximum is set so that the fifth dot that doesn't overlap the others starts the zoom-out (the number is a setting). One dot alone is measured the same way as the real density, so sampling errors don't move the threshold. With n separate dots, the density is about n times one dot's, and the maximum sits halfway between n − 1 and n dots: 4.5 × one dot's density.
 
-The value depends on the window size. In a 1000 × 650 window it is about 0.021, and a headless test confirmed four separate dots stay under it and the fifth goes over. Dots placed close together reach it sooner, because C counts the neighbours inside the newest dot's square.
+The value depends on the window size. In a 758 × 482 window it is about 0.022; a headless test confirmed four separate dots stay at zoom 1 and the fifth starts the zoom-out.
 
 ### Zoom
 
@@ -31,7 +29,7 @@ The view zooms so that the density sits at the maximum: out when the density is 
 - Vertical scroll changes the maximum density (0.001 to 0.6; each step changes it by 10%).
 - Horizontal scroll changes how many dots per second automatic adding places (0.25 to 20, default 2; each step changes it by 10%).
 - The reset button in the top-right corner fades in 8 seconds after the first dot is placed, like Unity's. It clears the dots and sets the zoom, automatic adding, dots per second and maximum density back to their starting values.
-- Prototype-only: a readout.
+- Prototype-only: a readout (density, dots, zoom) and a settings section (2026-12-01), with a slider and a text box for each number: the maximum density and dots per second (the same values the scrolling changes), automatic adding, the starting dots per second, which separate dot starts the zoom-out, the zoom easing per second (4), and how many times smaller the coverage canvas is (4). The starting values take effect at the next reset. The dot size is not a setting, since the human decided earlier that it can't be changed.
 
 The view is centered on the world origin and zooms toward it.
 
