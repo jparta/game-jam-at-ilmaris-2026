@@ -395,6 +395,9 @@
     computerFoodEaten = 0; computerSelfCuts = 0; loneComputerSelfCuts = 0; firstSelfCutLength = null;
     let computerSnakeSeconds = 0, loneComputerSeconds = 0, maximumPlayerLength = 0, lengthWithComputersSum = 0, secondsWithComputers = 0;
     let firstComputerSeconds = null, zeroAgainSeconds = null, playerSelfCuts = 0, playerCutByComputer = 0, computerCutByPlayer = 0, maximumComputers = 0, foodEaten = 0;
+    // Every time the board empties of computer snakes (2026-12-01): when, and the most computer snakes at once since
+    // the board was last empty, so a clear by a newborn snake starving can be told from one the player fought for.
+    const clears = []; let computersBefore = 0, mostComputersSinceEmpty = 0;
     const steps = Math.round(secondsLimit / timeStepSeconds);
     let step = 0;
     for (; step < steps; step++) {
@@ -416,6 +419,9 @@
       if (computers > 0 && playerSnake()) { lengthWithComputersSum += playerSnake().bodyPoints.length * timeStepSeconds; secondsWithComputers += timeStepSeconds; }
       if (computers > 0 && firstComputerSeconds === null) firstComputerSeconds = sessionSeconds;
       if (zeroAgainSeconds === null && firstComputerSeconds !== null && computers === 0 && playerSnake()) zeroAgainSeconds = sessionSeconds;
+      mostComputersSinceEmpty = Math.max(mostComputersSinceEmpty, computers);
+      if (computersBefore > 0 && computers === 0 && playerSnake()) { clears.push({ seconds: sessionSeconds, mostComputers: mostComputersSinceEmpty }); mostComputersSinceEmpty = 0; }
+      computersBefore = computers;
     }
     for (const [, kind] of (currentGameRecording ? currentGameRecording.events : [])) {
       if (kind === "player-cut-self") playerSelfCuts++;
@@ -431,7 +437,8 @@
     const diedAt = events.find(([, kind]) => kind === "player-died");
     const cutAtDeath = diedAt && events.find(([seconds, kind]) => (kind === "player-cut-by-computer" || kind === "player-cut-self") && Math.abs(seconds - diedAt[0]) < 0.01);
     const deathCause = player ? "alive" : cutAtDeath ? cutAtDeath[1] : "starved";
-    return { deathCause, survivedSeconds, alive: !!player, firstComputerSeconds, zeroAgainSeconds, playerSelfCuts, playerCutByComputer, computerCutByPlayer, maximumComputers, foodEaten, computerFoodEaten, computerSelfCuts, computerSnakeSeconds, loneComputerSeconds, loneComputerSelfCuts, maximumPlayerLength, meanLengthWithComputers: secondsWithComputers ? lengthWithComputersSum / secondsWithComputers : null, firstSelfCutLength, switches };
+    for (const clear of clears) clear.playerCutsOfComputers = events.filter(([seconds, kind]) => kind === "player-cut-computer" && seconds <= clear.seconds + 1e-6).length;
+    return { deathCause, survivedSeconds, alive: !!player, firstComputerSeconds, zeroAgainSeconds, playerSelfCuts, playerCutByComputer, computerCutByPlayer, maximumComputers, foodEaten, computerFoodEaten, computerSelfCuts, computerSnakeSeconds, loneComputerSeconds, loneComputerSelfCuts, maximumPlayerLength, meanLengthWithComputers: secondsWithComputers ? lengthWithComputersSum / secondsWithComputers : null, firstSelfCutLength, clears, switches };
   };
   return "bot ready";
 })();
