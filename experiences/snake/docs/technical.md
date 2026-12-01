@@ -463,3 +463,18 @@ Effects on the share that cleared the board alive, switch on minus off, at skill
 With hunting = skill, C clears 4 / 29 / 55 / 57 / 61% in this run (averaged over the switches).
 
 Round 18 compares whole ladders, 3,000 games per skill each: C; C with smoothing 6; C with smoothing 6 and full tapping at 90 degrees; and a step further, smoothing 3 and full tapping at 135 degrees.
+
+#### Round 18 results: whole ladders with gentler computer snakes (60,000 games, 3,000 per skill each, analysed 06:34)
+
+Share of games reaching each step at skills 0.2 / 0.4 / 0.6 / 0.8 / 1.0 (standard error about 1 point; hunting = skill):
+
+| Configuration | Cut a computer snake | Lasted 30 s | Cleared | Survival, s |
+|---|---|---|---|---|
+| C | 3 / 26 / 63 / 79 / 86 | 3 / 25 / 51 / 52 / 53 | 4 / 28 / 51 / 52 / 60 | 153 / 209 / 157 / 103 / 107 |
+| C, computer turn smoothing 6 | 2 / 23 / 59 / 76 / 85 | 4 / 27 / 56 / 58 / 55 | 4 / 30 / 59 / 61 / 62 | 152 / 208 / 172 / 113 / 115 |
+| C, smoothing 6, full tapping at 90 degrees | 2 / 21 / 58 / 76 / 84 | 4 / 27 / 60 / 59 / 58 | 5 / 31 / 61 / 62 / 65 | 155 / 212 / 177 / 119 / 119 |
+| C, smoothing 3, full tapping at 135 degrees (D) | 3 / 22 / 57 / 75 / 87 | 4 / 28 / 62 / 65 / 69 | 5 / 32 / 64 / 67 / 72 | 152 / 212 / 180 / 130 / 148 |
+
+Growing and cutting itself do not change (38 / 75 / 93 / 97 / 94% grew; 22 / 70 / 93 / 98 / 95% cut itself). The two computer settings act on the last two steps, and more strongly the further they go: with D clearing rises with skill all the way to 1.0 (64 to 72% from 0.6), where with C it is flat from 0.6 to 0.8. Cutting a computer snake falls slightly at 0.4-0.6 (gentler computer snakes are perhaps harder to catch). D is saved in the scratchpad as preset-D.json.
+
+Round 19 is a random mix on D, skills 0.2-1.0, 8,000 games each: food radius 9 to 11, food on screen 8 to 10, player turn rate 57.3 to 75, turning continues after release 0.05 to 0.12 s (levers for weak players, taken further), computer turn smoothing 3 to 1.5 and computer turn rate 58 to 45 (the computer levers a step further).
