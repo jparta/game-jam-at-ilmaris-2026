@@ -693,3 +693,9 @@ Lasted 30 s is now 30 seconds alive with a computer snake on the board, added up
 #### Presets C to F in the menu (2026-12-01)
 
 Asked for by the human: the trials' presets C, D, DT, E and F are in the preset menu after the six older ones. Each sets every setting that any of the five changes (where a preset leaves one at the default, such as C's computer turn smoothing 20, the default is written out), so choosing one after another gives exactly that preset. Every other setting, such as turning by holding, stays as it is, as with the older presets. Checked headlessly: choosing D kept "turn sharper by: holding"; choosing C after D put the computer turn smoothing back to 20 and the full tapping angle to 45; moving a slider shows "(none matches)"; a game ran 10 s on F without page errors. The presets were measured with the bot tapping, not holding.
+
+#### The human's games on preset D (recordings 2026-12-01-09-43-00)
+
+5 games, tapping: 1 at the defaults, 4 on D. The human found D "too easy" and prefers the defaults. On D the board never had more than 2 computer snakes alive at once (most at once 0, 2, 2, 1), although the human cut itself 2 to 14 times a game, at 79 to 216 body points (mostly 90-150). With a cut share of 0.32 and a starving length of 34, a cut-off piece needs about 51 body points to live, so most of the human's self-cuts made snakes that died at birth and the board stayed nearly empty. Survival on D: 19, 74, 81 and 166 s; no clear on the strict measure (never 3+ at once).
+
+Why the trials don't match: the bot grows to 160-270 body points before its first self-cut and so makes long, living pieces; the human cuts at about 100 and again often. The bot's ladder on D therefore describes a busier board than the human ever meets. Round 29 showed that a bot cutting itself early like the human comes much closer to the human's games at the defaults.
