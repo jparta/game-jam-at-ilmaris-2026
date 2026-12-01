@@ -767,7 +767,7 @@ document.getElementById("copy-settings-button").addEventListener("click", async 
   copyStatus.textContent = (await copyText(JSON.stringify({ experience: "snake", settings }, null, 2))) ? "copied" : "copy failed";
   setTimeout(() => (copyStatus.textContent = ""), 1500);
 });
-// Presets from the difficulty trials (asked for by the human, 2026-11-30; see technical.md): each sets the
+// Presets from the difficulty trials (asked for by the human, 2026-11-30; see docs/trials.md): each sets the
 // starving length and the computer turn rate and keeps every other setting as it is.
 const SETTING_PRESETS = [
   { name: "starving 15, computer turn 50 (the defaults)", values: { minimumLivingBodyPointCount: 15, computerTurnRateDegreesPerSecond: 50 } },
@@ -776,7 +776,7 @@ const SETTING_PRESETS = [
   { name: "starving 25, computer turn 35", values: { minimumLivingBodyPointCount: 25, computerTurnRateDegreesPerSecond: 35 } },
   { name: "starving 30, computer turn 25", values: { minimumLivingBodyPointCount: 30, computerTurnRateDegreesPerSecond: 25 } },
   { name: "starving 30, computer turn 35", values: { minimumLivingBodyPointCount: 30, computerTurnRateDegreesPerSecond: 35 } },
-  // The trials' presets C to F (asked for by the human, 2026-12-01; technical.md, "Summary of the night's rounds
+  // The trials' presets C to F (asked for by the human, 2026-12-01; docs/trials.md, "Presets"; in full in the archived log's "Summary of the night's rounds
   // 14-25"). Each sets every setting that any of them changes, so choosing one after another gives exactly that
   // preset; every other setting (turning by holding, for example) stays as it is.
   { name: "C: bigger and more food, cuts take 32%, starving 34, clumsier computer snakes", values: {"minimumLivingBodyPointCount": 34, "computerTurnRateDegreesPerSecond": 58.21, "computerRandomOffsetDegrees": 25.62, "computerTappingDistancePixels": 152.82, "computerMaximumTurnRateMultiplier": 6.71, "computerSlowsWithinDegreesOfCourse": 10.89, "shareLostAtCut": 0.32, "extraFoodPerAdditionalSnake": 3.56, "foodOnScreen": 8, "bodyPointsGainedPerFood": 18, "shrinkBodyPointsPerSecond": 2.64, "newSnakeGraceSeconds": 1.69, "speedGainPerMinute": 45.78, "foodRadiusPixels": 9, "snakeSpeedPixelsPerSecond": 230, "computerTurnSmoothingPerSecond": 20, "computerFullTappingAngleDegrees": 45, "turningContinuesAfterReleaseSeconds": 0.05} },

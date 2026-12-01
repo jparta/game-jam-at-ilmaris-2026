@@ -44,7 +44,9 @@ Each experience lives in experiences/<name>/, with two folders:
 - docs/
   - description.md: what the experience is and how it looks and feels. The agent writes it from the human's answers, as prose, without adding anything to or removing anything from those answers.
   - decisions.md: a dated log of each question, the answer, and who decided.
-  - technical.md: how the experience is built. Written and maintained by the agent.
+  - technical.md: how the experience is built, as it is now. Written and maintained by the agent.
+  - Supplementary files, when needed: for example a summary of testing or trials (such as trials.md), kept to the current state like technical.md.
+  - archive/: dated logs and raw records that are kept but no longer current, such as a long log of test rounds or raw result files. Archived files are not rewritten.
 - src/: the code.
 
 The site itself (the selection UI and anything shared between experiences) follows the same pattern in site/docs/ and site/src/.
