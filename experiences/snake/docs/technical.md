@@ -551,3 +551,18 @@ Share of games reaching each step at skills 0.2 / 0.4 / 0.6 / 0.8 / 1.0:
 Faster speed lowers clearing at 0.4-0.8 (by 5 to 9 points) and a little at 1.0 (5 points), and raises the first steps at the ends (grew at 0.2 and at 1.0). From DT to F the rise from 0.4 to 1.0 grows only from 31 to 35 points. The food levers on top of F give the weak bots back their steps, but the dip at 0.8 (clearing below 0.6) appears again in both. A dip at 0.8 has been in most configurations since round 13; it is in the bot (at 0.8 several advanced traits are partly on), and how the bot's skill 0.8 compares with people is not known.
 
 Self-check for ruts: rounds 18-23 compared presets with the same measures, all with 1/30 s time steps, while the game runs at the screen's frame rate (usually 1/60 s). Round 24 checks that the time step does not change the results: DT and F at 1/60 s, 3,000 games per skill each, against round 23's 1/30 s.
+
+#### Round 24 results: the time step (30,000 games, 3,000 per skill each, analysed 08:10)
+
+The same presets at 1/60 s time steps (the game's usual frame time) against round 23's 1/30 s. Share of games reaching a step at skills 0.2 / 0.4 / 0.6 / 0.8 / 1.0:
+
+| Preset, step | Cut itself | Cut a computer snake | Cleared | Survival, s |
+|---|---|---|---|---|
+| DT, 1/30 s | 40 / 85 / 95 / 97 / 95 | 3 / 21 / 50 / 74 / 84 | 9 / 41 / 65 / 65 / 72 | 165 / 211 / 200 / 173 / 172 |
+| DT, 1/60 s | 56 / 90 / 96 / 97 / 96 | 5 / 21 / 50 / 70 / 81 | 12 / 42 / 61 / 59 / 66 | 171 / 215 / 196 / 172 / 166 |
+| F, 1/30 s | 41 / 75 / 92 / 96 / 98 | 7 / 19 / 44 / 72 / 87 | 11 / 32 / 58 / 60 / 67 | 174 / 212 / 206 / 161 / 164 |
+| F, 1/60 s | 47 / 83 / 93 / 95 / 98 | 9 / 23 / 43 / 67 / 87 | 13 / 35 / 56 / 54 / 63 | 178 / 216 / 201 / 150 / 158 |
+
+The shapes of the ladders are the same, and so are the comparisons between presets. The levels move: at 1/60 s weak bots cut themselves more often (+6 to +16 points at 0.2) and clearing at 0.6-1.0 is 2 to 6 points lower. All rounds so far used 1/30 s, so their effects stand as comparisons, but the levels a person would see are closer to the 1/60 s numbers. Final presets should be checked at 1/60 s.
+
+Round 25 runs C and D at 1/60 s, 3,000 games per skill each, so that every main preset (C, D, DT, F) has numbers at the game's usual time step.
