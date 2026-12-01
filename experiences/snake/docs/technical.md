@@ -451,3 +451,15 @@ Random mix on C, hunting = skill. Effects on the share of games that cleared the
 So plan switching is not the mechanism. Faster decisions help a lot up to 0.6 and hurt a little at 0.8-1.0. Round 15 suggests why: the faster bot eats better, so it is longer when it first cuts itself (314 body points at 1.0 against 174 at 0.6) and reaches that point sooner (48 s against 86 s), then has more computer snakes at once (2.8 against 2.1) and dies to them. In other words, at the top the bot reaches the hard part of the game sooner and with a longer snake; that is the game's design working as intended, not an obvious fault in the bot.
 
 Self-check for ruts: rounds 14-16 looked at the bot rather than the game. Round 17 goes back to settings never tried before, as a random mix on C at skills 0.2-1.0, 6,000 games each: new snake goes straight after a cut 0.2 to 0.8 s; computer offset changes after at least 0.5 to 1.5 s and at most 2 to 5 s; computer offset fades within 100 to 300 pixels of food; computer taps fully when 45 to 90 degrees off the food; computer turn smoothing 20 to 6 per second; cutting pause 0.05 to 0.5 s.
+
+#### Round 17 results: untried settings on C (30,000 games, 6,000 per skill, analysed 06:19)
+
+Effects on the share that cleared the board alive, switch on minus off, at skills 0.2 / 0.4 / 0.6 / 0.8 / 1.0 (* = passes Holm at 0.01; full output in the scratchpad's round17-analysis.txt):
+- Computer turn smoothing 20 to 6 per second (gentler computer turns): +1.7 / +4.0 / +8.6* / +5.0 / +5.1; lasting 30 s +6.2* at 0.6. Survival with computer snakes +11 / +7 / +18* / +10* / +10* s. The clearest new lever: it helps from 0.4 up and acts only after computer snakes appear.
+- Computer taps fully when 45 to 90 degrees off the food: -0.4 / +0.6 / +3.2 / +6.0* / -0.3; survival with computer snakes +9* s at 0.6 and +8* s at 0.8.
+- Cutting pause 0.05 to 0.5 s: -4.5 at 1.0 (not significant); survival with computer snakes -7.5* s at 1.0.
+- No effect: new snake goes straight 0.2 to 0.8 s, when the computer's offset changes, where the offset fades.
+
+With hunting = skill, C clears 4 / 29 / 55 / 57 / 61% in this run (averaged over the switches).
+
+Round 18 compares whole ladders, 3,000 games per skill each: C; C with smoothing 6; C with smoothing 6 and full tapping at 90 degrees; and a step further, smoothing 3 and full tapping at 135 degrees.
