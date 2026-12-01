@@ -308,3 +308,19 @@ Going further (cleared, at 0.2 / 0.45 / 0.7 / 0.85 / 1.0):
 So the settings sort into three kinds of levers: the length economy (food length, shrinking, food on screen) moves the weak and the strong in opposite directions; the cost of cuts and the computer snakes' competence move everyone from 0.45 on in the same direction; starving length is a weak lever past 30.
 
 Round 8 (designed from this): the preset search again, now at 1/30 s and with food every 0.75 s (no longer searched, the human's choice), with wider ranges where rounds 6 and 7 found effects (share lost at a cut up to 0.4; grace 0.5-2 s and speed gain 40-110 added). 300 random configurations, 100 games per skill each (150,000 games), scored by search-presets.py as before. The score's targets (half the games reaching each step at evenly spaced skills) were chosen by the agent, not the human.
+
+#### Round 8 results: preset search at 1/30 s (analysed 02:43)
+
+Stage 1: 300 random configurations, 100 games per skill (0.2, 0.4, 0.6, 0.8, 1.0). Stage 2: the best 20 again, 250 games per skill. Scores and the step shares below are from stage 2.
+
+The defaults (food every 0.75 s) score -46.7: cleared 0 / 4 / 21 / 14 / 11% and lasted 30 s with computer snakes 0 / 4 / 24 / 23 / 18%; the last two steps fall from 0.6 to 1.0.
+
+Best (score 52.4): starve 37, computer turn rate 49.1, offset 7.7, tapping distance 166, most turn rate from tapping 5.9, turns slower within 9.6 degrees, share lost at a cut 0.29, extra food 2.1, 7 food on screen, 18 per food, shrinking 2.03, grace 1.19 s, speed gain 104.5. Its half skills are 0.29 / 0.34 / 0.61 / 0.75 / 0.84 (targets 0.3 / 0.45 / 0.6 / 0.75 / 0.9). Cleared 1 / 16 / 44 / 48 / 59%; lasted 30 s 1 / 14 / 40 / 53 / 57%; survival 152 / 226 / 212 / 118 / 122 s.
+
+Second (45.4): starve 34, computer turn rate 58.2, offset 25.6, tapping distance 153, share lost at a cut 0.24, 8 food on screen, 18 per food, shrinking 2.64, grace 1.69 s, speed gain 45.8. Cleared 0 / 5 / 43 / 48 / 51%.
+
+The best stage-1 configuration fell from 63.5 to 45.4 in stage 2. At 100 games per skill a step's share has a standard error of about 5 points, so stage 1 ranks only roughly.
+
+In every good configuration, clearing grows little from 0.6 to 0.8, and the survival time falls from 0.6 to 0.8 (for example 212 to 118 s). The bot's hunting grows with its skill (its chance to hunt equals its skill), so the 0.8 bot cuts more computer snakes and meets more of them. Whether people get worse at surviving as they start hunting more is not known; the dip may be a property of the bot.
+
+Round 9: a local search around the two best configurations (50 and 28 neighbours, each setting changed by up to 20% in half of them), 250 games per skill each, 101,250 games.
