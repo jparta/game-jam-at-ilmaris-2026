@@ -633,3 +633,16 @@ Round 28 ran the bot at the same settings (1/60 s, 1,500 games per cell). Cut 0.
 | 1.0 | 97 | 99 | 88 | 14 | 7 | 52 s | 268 |
 
 Placing the human: cutting a computer snake (78%) and clearing (11%) match skill 0.8; lasting 30 s (32%) is above every skill. The human plays differently from the bot: the bot grows to 160-270 body points before it cuts itself, so it meets the first computer snake at about 50 s, when the speed gain has made it faster and its body is long. At these settings the bot's clearing falls from 22% at 0.6 to 7% at 1.0, so the defaults ladder is not monotonic for the bot. Round 29 tests the human's style: the bot cuts itself as soon as it is longer than 100 body points with no computer snakes on the board (botOverrides shedWhenEmptyAbove 100), at cut 0.15 and 0.2.
+
+#### Round 29 results: the bot cutting itself early like the human (15,000 games, 1,500 per cell)
+
+Same settings as round 28, with the bot cutting itself as soon as it is longer than 100 body points with no computer snakes on the board. Cut 0.15 / cut 0.2:
+
+| Skill | Cut a computer | Lasted 30 s | Cleared | Median survival | First computer snake |
+|---|---|---|---|---|---|
+| 0.4 | 0 / 0 | 1 / 0 | 1 / 0 | 112 / 115 s | few games |
+| 0.6 | 7 / 6 | 13 / 10 | 12 / 10 | 184 / 188 s | 14 / 17 s |
+| 0.8 | 58 / 56 | 35 / 37 | 32 / 34 | 38 / 39 s | 10 / 11 s |
+| 1.0 | 74 / 72 | 26 / 23 | 9 / 12 | 28 / 27 s | 6 / 6 s |
+
+The human (78 / 32 / 11%, median survival 30 s, first computer snake at 9 s) now sits between skills 0.8 and 1.0, closest to 1.0 on every measure. Cutting early raises clearing at 0.8 from 13 to 32% but lowers it at 0.4 and 0.6 (weak bots often fail to cut themselves and starve, or meet computer snakes while unable to cut them). Cut share 0.2 against 0.15 changes clearing by 2-3 points at 0.8 and 1.0, about the size of the noise (standard error of a difference about 1.7 points). The top bot still clears less than 0.8; it dies quickly (median 28 s) among many computer snakes.
