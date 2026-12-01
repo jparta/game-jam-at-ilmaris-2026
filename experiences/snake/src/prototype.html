@@ -153,6 +153,17 @@ const SETTING_DEFINITIONS = {
   maximumTurnRateMultiplier: { label: "most turn rate from tapping, ×", min: 1, max: 10, step: 0.1, value: 8 },
   turningContinuesAfterReleaseSeconds: { label: "turning continues after release, s", min: 0, max: 0.5, step: 0.01, value: 0.05 },
   easeSinglePressTurning: { label: "ease the start and end of each key press too", type: "boolean", value: false },
+  // Press-length turning (decided by the human, 2026-12-01): the longer a key is held, the sharper the turn.
+  // It sits beside tapping; every choice about it is a setting, so the human can try them by feel.
+  turnBoostMethod: { label: "turn sharper by", type: "choice", options: ["tapping", "holding", "both"], value: "tapping" },
+  holdStartTurnRateMultiplier: { label: "turn rate when a hold starts, ×", min: 0.2, max: 10, step: 0.1, value: 1 },
+  holdMostTurnRateMultiplier: { label: "most turn rate from holding, ×", min: 1, max: 10, step: 0.1, value: 8 },
+  holdSecondsToMostTurnRate: { label: "seconds of holding to reach the most", min: 0.05, max: 3, step: 0.05, value: 1 },
+  holdRampProfile: { label: "how the hold turn rate grows", type: "choice", options: ["even", "fast first", "slow first", "curve"], value: "even" },
+  holdRampCurve: { label: "curve (with \"curve\"): below 1 fast first, above 1 slow first", min: 0.1, max: 5, step: 0.05, value: 1 },
+  holdAfterQuickRepress: { label: "a new press after letting go", type: "choice", options: ["starts over", "carries on"], value: "starts over" },
+  holdFallBackSeconds: { label: "with \"carries on\": seconds to fall back from the most", min: 0.05, max: 3, step: 0.05, value: 0.5 },
+  tapAndHoldTogether: { label: "with both: tapping and holding", type: "choice", options: ["bigger wins", "add up"], value: "bigger wins" },
   turnRateSmoothingPerSecond: { label: "turn rate smoothing, per second", min: 1, max: 30, step: 1, value: 22 },
   foodRadiusPixels: { label: "food size (radius), pixels", min: 1, max: 30, step: 0.5, value: 6 },
   secondsBetweenFoodSpawns: { label: "seconds between food spawns, at least", min: 0, max: 10, step: 0.05, value: 0.75 },
@@ -186,6 +197,7 @@ const SETTING_DEFINITIONS = {
 const SETTING_CATEGORIES = [
   { name: "Speed", keys: ["snakeSpeedPixelsPerSecond", "speedGainPerMinute", "computerMaximumSpeedPixelsPerSecond"] },
   { name: "Player turning", keys: ["playerTurnRateDegreesPerSecond", "extraTurnRatePerTap", "maximumTurnRateMultiplier", "turningContinuesAfterReleaseSeconds", "easeSinglePressTurning", "turnRateSmoothingPerSecond"] },
+  { name: "Player turning by holding", keys: ["turnBoostMethod", "holdStartTurnRateMultiplier", "holdMostTurnRateMultiplier", "holdSecondsToMostTurnRate", "holdRampProfile", "holdRampCurve", "holdAfterQuickRepress", "holdFallBackSeconds", "tapAndHoldTogether"] },
   { name: "Food", keys: ["foodRadiusPixels", "secondsBetweenFoodSpawns", "foodOnScreen", "extraFoodPerAdditionalSnake"] },
   { name: "Length and starving", keys: ["bodyPointsGainedPerFood", "shrinkBodyPointsPerSecond", "minimumLivingBodyPointCount"] },
   { name: "Cutting", keys: ["shareLostAtCut", "cuttingPauseSeconds", "newSnakeGraceSeconds", "newSnakeStraightSeconds"] },
@@ -235,8 +247,12 @@ function knownNumericSettings(source, allowedKeys) {
   const result = {};
   for (const key of allowedKeys) {
     if (!source) break;
-    const isBooleanSetting = SETTING_DEFINITIONS[key] && SETTING_DEFINITIONS[key].type === "boolean";
-    if (isBooleanSetting ? typeof source[key] === "boolean" : typeof source[key] === "number" && Number.isFinite(source[key])) result[key] = source[key];
+    const definition = SETTING_DEFINITIONS[key];
+    const settingType = definition && definition.type;
+    const isValid = settingType === "boolean" ? typeof source[key] === "boolean"
+      : settingType === "choice" ? definition.options.includes(source[key])
+      : typeof source[key] === "number" && Number.isFinite(source[key]);
+    if (isValid) result[key] = source[key];
   }
   return result;
 }
@@ -265,8 +281,9 @@ const angleDifference = (from, to) => Math.atan2(Math.sin(to - from), Math.cos(t
 // ---------- input ----------
 // Listening on the window, so no click is needed before the keys work.
 const playerTurnInput = {
-  ArrowLeft: { held: false, releasedAtSeconds: -Infinity, tapTimesSeconds: [] },
-  ArrowRight: { held: false, releasedAtSeconds: -Infinity, tapTimesSeconds: [] },
+  // holdProgress: how far a hold has ramped, from 0 (just pressed) to 1 (the most turn rate from holding).
+  ArrowLeft: { held: false, releasedAtSeconds: -Infinity, tapTimesSeconds: [], holdProgress: 0 },
+  ArrowRight: { held: false, releasedAtSeconds: -Infinity, tapTimesSeconds: [], holdProgress: 0 },
 };
 let playerCurrentTurnRate = degreesToRadians(settings.playerTurnRateDegreesPerSecond);
 const secondsNow = () => performance.now() / 1000;
@@ -277,6 +294,7 @@ window.addEventListener("keydown", event => {
   event.preventDefault();
   if (event.repeat) return;
   input.held = true;
+  if (settings.holdAfterQuickRepress === "starts over") input.holdProgress = 0;
   input.tapTimesSeconds.push(secondsNow());
   recordKey(event.key, true);
 });
@@ -423,6 +441,25 @@ restartSession();
 
 function killSnake(snake) { if (snake.deadForSeconds === null) snake.deadForSeconds = 0; }
 
+// Press-length turning: each held key ramps its hold progress from 0 to 1 over holdSecondsToMostTurnRate.
+// With "carries on", a released key's progress falls back to 0 over holdFallBackSeconds (from 1), so a quick
+// re-press continues near where it was; with "starts over", every press starts from 0 (set on keydown).
+// The turn rate multiplier goes from the start value to the most along the ramp profile, using the
+// progress of the key that is turning (the larger one if both are).
+function holdRampShare(progress) {
+  const exponent = { "even": 1, "fast first": 0.5, "slow first": 2, "curve": settings.holdRampCurve }[settings.holdRampProfile] ?? 1;
+  return Math.pow(progress, exponent);
+}
+function holdTurnRateMultiplier(elapsedSeconds, now) {
+  let turningProgress = 0;
+  for (const input of Object.values(playerTurnInput)) {
+    if (input.held) input.holdProgress = Math.min(1, input.holdProgress + elapsedSeconds / settings.holdSecondsToMostTurnRate);
+    else if (settings.holdAfterQuickRepress === "carries on") input.holdProgress = Math.max(0, input.holdProgress - elapsedSeconds / settings.holdFallBackSeconds);
+    if (isTurning(input, now)) turningProgress = Math.max(turningProgress, input.holdProgress);
+  }
+  return settings.holdStartTurnRateMultiplier + (settings.holdMostTurnRateMultiplier - settings.holdStartTurnRateMultiplier) * holdRampShare(turningProgress);
+}
+
 function steerPlayer(snake, elapsedSeconds) {
   const now = secondsNow();
   const turnDirection = (isTurning(playerTurnInput.ArrowRight, now) ? 1 : 0) - (isTurning(playerTurnInput.ArrowLeft, now) ? 1 : 0);
@@ -432,7 +469,12 @@ function steerPlayer(snake, elapsedSeconds) {
     tapsInLastSecond += input.tapTimesSeconds.length;
   }
   // A single press is not a "quick tap", so only taps beyond the first count.
-  const multiplier = Math.min(settings.maximumTurnRateMultiplier, 1 + settings.extraTurnRatePerTap * Math.max(0, tapsInLastSecond - 1));
+  const tapMultiplier = Math.min(settings.maximumTurnRateMultiplier, 1 + settings.extraTurnRatePerTap * Math.max(0, tapsInLastSecond - 1));
+  const holdMultiplier = holdTurnRateMultiplier(elapsedSeconds, now);
+  const multiplier = settings.turnBoostMethod === "tapping" ? tapMultiplier
+    : settings.turnBoostMethod === "holding" ? holdMultiplier
+    : settings.tapAndHoldTogether === "add up" ? tapMultiplier + holdMultiplier - 1
+    : Math.max(tapMultiplier, holdMultiplier);
   const targetTurnRate = degreesToRadians(settings.playerTurnRateDegreesPerSecond) * multiplier;
   playerCurrentTurnRate += (targetTurnRate - playerCurrentTurnRate) * (1 - Math.exp(-elapsedSeconds * settings.turnRateSmoothingPerSecond));
   // Off: a key press turns at the current rate at once, and a release stops at once. On: the turning
@@ -683,6 +725,16 @@ function buildSettingRow(key, definition, group) {
     checkbox.setAttribute("aria-label", definition.label);
     checkbox.addEventListener("change", () => { settings[key] = checkbox.checked; checkbox.blur(); });
     row.append(definition.label, checkbox);
+    group.append(row);
+    return;
+  }
+  if (definition.type === "choice") {
+    const menu = document.createElement("select");
+    for (const option of definition.options) menu.append(Object.assign(document.createElement("option"), { value: option, textContent: option }));
+    menu.value = settings[key];
+    menu.setAttribute("aria-label", definition.label);
+    menu.addEventListener("change", () => { settings[key] = menu.value; menu.blur(); });
+    row.append(definition.label, menu);
     group.append(row);
     return;
   }

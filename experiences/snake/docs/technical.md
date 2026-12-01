@@ -668,3 +668,16 @@ Clearing counted four ways, at skills 0.2 / 0.4 / 0.6 / 0.8 / 1.0, for the bot g
 "Any clear", the measure used in every round before this one, is mostly the first computer snake dying on its own (starving soon after birth) within seconds; it is flat from 0.6 up. Counting only clears after the player has cut a computer snake, or after two or more were alive at once, gives ladders that rise steadily with skill, including from 0.6 to 1.0. Which of these is the ladder's "clear the board" is the human's decision. "Lasted 30 s after the first computer snake" follows "any clear" closely, likely for the same reason: a game where the first snake dies at once and the player lives on for 30 s counts.
 
 Cutting itself above 100 body points does not work in the presets: with cut share 0.32 and starving length 34 nearly every new snake is born starving (see the count above), so the bot cuts a computer snake in at most 36% of games and clears after a player cut in at most 29%. The human's own 37 games, counted the strict ways: a clear after a player cut in 1 game (3%), after 2+ alive at once in none.
+
+#### Press-length turning (2026-12-01)
+
+Built from the human's decisions of 2026-12-01: holding a key longer turns sharper, beside tapping, with every choice a setting in the new "Player turning by holding" group.
+- `turnBoostMethod`: tapping (the default, so earlier settings and the trials are unchanged), holding, or both.
+- Each arrow key has a hold progress from 0 to 1. While held it grows by elapsed time / `holdSecondsToMostTurnRate`.
+- The hold multiplier is `holdStartTurnRateMultiplier` + (`holdMostTurnRateMultiplier` - start) × share, where share is progress raised to an exponent: even 1, fast first 0.5, slow first 2, curve `holdRampCurve`. The progress used is the turning key's (the larger if both keys are turning, including during "turning continues after release").
+- `holdAfterQuickRepress`: "starts over" sets the progress to 0 on every key down; "carries on" lets a released key's progress fall by elapsed time / `holdFallBackSeconds`, so a quick re-press continues near where it was.
+- `tapAndHoldTogether` (with both): "bigger wins" takes the larger multiplier; "add up" adds the two boosts (tap + hold - 1).
+- The multiplier then goes through the same turn rate smoothing as tapping did.
+- The settings panel got a choice type (a drop-down menu); pasted settings accept a choice only if it is one of its options.
+
+Checked headlessly (a Chrome page driven like the trials): with a 1 s ramp from 1× to 8×, the multiplier after 0.25 / 0.5 / 0.75 / 1 s was 2.75 / 4.5 / 6.25 / 8 (even), 4.5 / 5.95 / 7.06 / 8 (fast first), 1.44 / 2.75 / 4.94 / 8 (slow first). With "carries on" and a 0.5 s fall-back, a 0.5 s hold, 0.2 s release and re-press continued from 0.1. Games ran with holding, both / add up and both / bigger wins without page errors. The simulation bot still taps only.
