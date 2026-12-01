@@ -478,3 +478,16 @@ Share of games reaching each step at skills 0.2 / 0.4 / 0.6 / 0.8 / 1.0 (standar
 Growing and cutting itself do not change (38 / 75 / 93 / 97 / 94% grew; 22 / 70 / 93 / 98 / 95% cut itself). The two computer settings act on the last two steps, and more strongly the further they go: with D clearing rises with skill all the way to 1.0 (64 to 72% from 0.6), where with C it is flat from 0.6 to 0.8. Cutting a computer snake falls slightly at 0.4-0.6 (gentler computer snakes are perhaps harder to catch). D is saved in the scratchpad as preset-D.json.
 
 Round 19 is a random mix on D, skills 0.2-1.0, 8,000 games each: food radius 9 to 11, food on screen 8 to 10, player turn rate 57.3 to 75, turning continues after release 0.05 to 0.12 s (levers for weak players, taken further), computer turn smoothing 3 to 1.5 and computer turn rate 58 to 45 (the computer levers a step further).
+
+#### Round 19 results: on D, weak-player levers further (40,000 games, 8,000 per skill, analysed 06:46)
+
+Effects on the share that cleared the board alive, switch on minus off, at skills 0.2 / 0.4 / 0.6 / 0.8 / 1.0 (* = passes Holm at 0.01; full output in the scratchpad's round19-analysis.txt):
+- Food radius 9 to 11: +14.5* / +11.4* / -0.5 / -2.1 / -1.4. Grew at 0.2 +17*.
+- Food on screen 8 to 10: +15.4* / +9.8* / -0.6 / -2.0 / -2.1. Grew at 0.2 +20*.
+- Turning continues after release 0.05 to 0.12 s: +11.0* / +10.3* / +0.1 / -3.0 / -1.9. Cut itself at 0.2 +25*.
+- Player turn rate 57.3 to 75: +6.6* / +9.2* / +7.9* / +3.3 / -17.8*. At 1.0 every step falls by 15-18 points. The 1.0 bot taps every 0.12 s and reacts every 0.10 s; with a faster turn it likely overshoots. Whether a person would do the same is the human's judgement.
+- Computer turn smoothing 3 to 1.5 and computer turn rate 58 to 45: no effect on the steps (within 4 points); a few seconds more survival with computer snakes. The computer levers are near their end.
+
+More and bigger food makes the time alone shorter at every skill (the player grows and cuts itself sooner) and the time with computer snakes shorter from 0.6 up.
+
+Preset E = D + food radius 11, food on screen 10, turning continues after release 0.12 s (saved in the scratchpad as preset-E.json; player turn rate is left at 57.3 because of the fall at 1.0). Round 20 compares whole ladders, 3,000 games per skill each: D, E, and E with food radius 13 and food on screen 12.
