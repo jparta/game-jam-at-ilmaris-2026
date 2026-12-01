@@ -566,3 +566,40 @@ The same presets at 1/60 s time steps (the game's usual frame time) against roun
 The shapes of the ladders are the same, and so are the comparisons between presets. The levels move: at 1/60 s weak bots cut themselves more often (+6 to +16 points at 0.2) and clearing at 0.6-1.0 is 2 to 6 points lower. All rounds so far used 1/30 s, so their effects stand as comparisons, but the levels a person would see are closer to the 1/60 s numbers. Final presets should be checked at 1/60 s.
 
 Round 25 runs C and D at 1/60 s, 3,000 games per skill each, so that every main preset (C, D, DT, F) has numbers at the game's usual time step.
+
+#### Round 25 results: C and D at 1/60 s (30,000 games, 3,000 per skill each, analysed 08:23)
+
+Cleared at skills 0.2 / 0.4 / 0.6 / 0.8 / 1.0, 1/60 s against 1/30 s (rounds 18 and 20):
+- C: 5 / 27 / 50 / 50 / 56% (1/30 s: 4 / 28 / 51 / 52 / 60).
+- D: 6 / 33 / 63 / 62 / 68% (1/30 s: 5 / 31 / 64 / 64 / 71).
+
+C and D change less with the time step than DT and F (within 4 points).
+
+#### Summary of the night's rounds 14-25 (2026-12-01, for the human)
+
+The presets, each building on the one before (every value not listed is the prototype's default):
+- C: minimumLivingBodyPointCount 34, computerTurnRateDegreesPerSecond 58.21, computerRandomOffsetDegrees 25.62, computerTappingDistancePixels 152.82, computerMaximumTurnRateMultiplier 6.71, computerSlowsWithinDegreesOfCourse 10.89, shareLostAtCut 0.32, extraFoodPerAdditionalSnake 3.56, foodOnScreen 8, bodyPointsGainedPerFood 18, shrinkBodyPointsPerSecond 2.64, newSnakeGraceSeconds 1.69, speedGainPerMinute 45.78, foodRadiusPixels 9, snakeSpeedPixelsPerSecond 230.
+- D: C with computerTurnSmoothingPerSecond 3 and computerFullTappingAngleDegrees 135.
+- DT: D with turningContinuesAfterReleaseSeconds 0.12.
+- E: DT with foodRadiusPixels 11 and foodOnScreen 10.
+- F: DT with snakeSpeedPixelsPerSecond 260 and speedGainPerMinute 80.
+
+Share of games cleared at skills 0.2 / 0.4 / 0.6 / 0.8 / 1.0 (defaults: round 13, 1/30 s; E: round 20, 1/30 s; the rest at 1/60 s, rounds 24-25):
+
+| Preset | Cleared |
+|---|---|
+| Defaults | 0 / 3 / 21 / 13 / 8 |
+| C | 5 / 27 / 50 / 50 / 56 |
+| D | 6 / 33 / 63 / 62 / 68 |
+| DT | 12 / 42 / 61 / 59 / 66 |
+| E | 41 / 62 / 63 / 61 / 67 (1/30 s) |
+| F | 13 / 35 / 56 / 54 / 63 |
+
+What the night found:
+- The flat top is not caused by the bot hunting more at higher skill (round 14). The top bot reaches the hard part sooner and with a longer snake, because it eats better (rounds 15-16).
+- Gentler computer snake turning (smoothing 3) and computer snakes tapping fully only when far off the food (135 degrees) make clearing rise with skill again (rounds 17-18).
+- Bigger food, more food and turning that continues 0.12 s after release lift weak players strongly (rounds 19-21). Clearing at 0.6-1.0 stays near 60-70% whatever is done, so the more the weak players are helped, the flatter the ladder is from 0.4 up. Where to set this balance is the human's decision.
+- Faster starting speed and speed gain hurt the middle skills more than the top (rounds 22-23), but only a little in whole ladders.
+- A faster player turn rate (75) helps weak bots but costs the top bot 18 points (round 19), likely by overshooting with its fast taps; whether people do the same is the human's judgement.
+- The trials' 1/30 s step gives the same comparisons as the game's 1/60 s, with levels a few points apart (rounds 24-25).
+- A dip at skill 0.8 (clearing no higher than at 0.6) appears in most presets. Round 26 looks at whether one of the advanced traits that are half on at 0.8 causes it.
