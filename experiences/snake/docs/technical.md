@@ -374,3 +374,22 @@ Taken together, rounds 6-12 show levers that act mostly on one end of the skill 
 - Strong players (0.8-1.0): share lost at a cut, starving length, the computer snakes' competence (turn rate, aiming offset, tapping distance and multiplier), the grace of new snakes, speed gain and starting speed.
 
 Round 13: six configurations compared directly, 3,000 games per skill each (0.2, 0.4, 0.6, 0.8, 1.0), to show whole ladders: the defaults; the round 9 configuration; it with food radius 7.5; with 9; with 9 and share lost at a cut 0.32; and with those and starting speed 230.
+
+#### Round 13 results: six whole ladders (90,000 games, 3,000 per skill each, analysed 05:26)
+
+Share of games reaching each step at skills 0.2 / 0.4 / 0.6 / 0.8 / 1.0 (standard error about 1 point):
+
+| Configuration | Grew | Cut itself | Cut a computer snake | Lasted 30 s | Cleared |
+|---|---|---|---|---|---|
+| Defaults | 3 / 26 / 70 / 80 / 96 | 0 / 13 / 76 / 97 / 97 | 0 / 4 / 46 / 76 / 89 | 0 / 3 / 26 / 24 / 19 | 0 / 3 / 21 / 13 / 8 |
+| Round 9 configuration (R9) | 8 / 41 / 85 / 91 / 88 | 1 / 31 / 87 / 94 / 88 | 0 / 4 / 44 / 74 / 80 | 0 / 5 / 43 / 52 / 50 | 0 / 5 / 41 / 49 / 53 |
+| R9, food radius 7.5 | 20 / 61 / 90 / 93 / 89 | 6 / 53 / 91 / 96 / 90 | 0 / 14 / 59 / 76 / 82 | 1 / 14 / 47 / 49 / 46 | 1 / 14 / 43 / 44 / 49 |
+| R9, food radius 9 | 33 / 73 / 95 / 94 / 91 | 18 / 69 / 95 / 97 / 91 | 3 / 29 / 70 / 79 / 84 | 3 / 24 / 50 / 48 / 45 | 3 / 24 / 43 / 42 / 46 |
+| R9, radius 9, share lost at a cut 0.32 | 35 / 73 / 94 / 95 / 92 | 19 / 69 / 95 / 97 / 92 | 2 / 22 / 65 / 77 / 84 | 3 / 23 / 53 / 52 / 53 | 3 / 25 / 50 / 51 / 57 |
+| R9, radius 9, 0.32, starting speed 230 | 38 / 73 / 93 / 98 / 94 | 22 / 68 / 93 / 98 / 94 | 3 / 23 / 63 / 81 / 85 | 3 / 24 / 50 / 54 / 54 | 4 / 27 / 50 / 54 / 60 |
+
+Survival (whole game) at 0.2-1.0 for the last one: 151 / 206 / 153 / 103 / 106 s; the defaults: 63 / 126 / 125 / 73 / 75 s.
+
+With the defaults the last two steps fall as skill rises from 0.6: the top bot clears in 8% of games, the 0.6 bot in 21%. Every changed configuration reverses that, but from 0.6 to 1.0 clearing rises by at most 10 points (50 to 60 in the last one). The search score prefers R9 (67.0) only because its weak bots reach few steps, which puts its half skills near the evenly spaced targets; the score's targets were the agent's choice. Bigger food moves the first three steps to lower skills (grew at 0.2: 8% to 33-38%).
+
+The survival time falls from 0.6 to 0.8 in every configuration. The bot's chance to hunt equals its skill (0.6 at 0.6, 1.0 at 1.0). Round 14 tests whether that causes the flat top: the hunting chance fixed at 0.3, 0.6 or 0.9 for every skill from 0.6 to 1.0, on the last configuration above (C) and on the defaults, 3,000 games per cell.
