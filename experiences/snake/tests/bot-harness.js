@@ -77,6 +77,7 @@
       lengthCapLow: false, finishNearHead: false, threatSeconds: 0.6, middleScale: 1, wrapThreats: false,
       retreatWhenCrowded: false, cutNearTail: false, shedWhenEmptyAbove: Infinity,
       capLower25: false, capLower50: false, capOffset: 0, capOnlyWithComputers: false, huntFromBehind: false, huntLongest: false,
+      planSeconds: 0, planDraws: {}, planAgeSeconds: 0,
       turnCostScale: 1, huntWhenLong: false, capOnlyBeforeComputers: false, shedAtCap: false,
       reactionScale: 1, tapScale: 1, lookScale: 1, aimErrorAddDegrees: 0, huntScale: 1,
       secondsUntilDecision: 0, direction: 0, tapping: false,
@@ -187,13 +188,25 @@
     shorterLook: [{ lookScale: 1 }, { lookScale: 0.75 }], // 0.75 x the look-ahead
     moreAimError: [{ aimErrorAddDegrees: 0 }, { aimErrorAddDegrees: 8 }], // 8 degrees more aim error
     lessHunting: [{ huntScale: 1 }, { huntScale: 0.5 }], // hunts half as often
+    // Round 16 (2026-12-01 morning): round 15 found that faster reactions make the bot clear less. The bot draws
+    // its plan's chances (hunt, defend, race for food, ...) again at every decision, so a faster bot switches plans
+    // more often. planHold keeps those draws for 0.6 s whatever the reaction time; steering is still every decision.
+    planHold: [{ planSeconds: 0 }, { planSeconds: 0.6 }],
+    noFoodRace: [{}, { foodRaceChance: 0 }], // never skips a food a computer snake will reach first
+    noEatWhenShort: [{}, { eatWhenShortChance: 0 }], // never holds back from hunting to eat when short
   };
+
+  // A plan draw: with planSeconds > 0 the same named draw is reused until the plan is that old (round 16).
+  function planDraw(bot, name) {
+    if (bot.planSeconds > 0 && name in bot.planDraws) return bot.planDraws[name];
+    return (bot.planDraws[name] = Math.random());
+  }
 
   function decide(bot, player) {
     bot.aimError = (Math.random() * 2 - 1) * bot.aimErrorRadians;
     const turningRadius = currentSnakeSpeed(player) / (degreesToRadians(settings.playerTurnRateDegreesPerSecond) * 4);
     const targets = [];
-    const acrossWrap = Math.random() < bot.wrapSightChance;
+    const acrossWrap = planDraw(bot, "wrapSight") < bot.wrapSightChance;
     const delta = (from, to, size) => (acrossWrap ? wrappedDelta(to - from, size) : to - from);
     const computers = snakes.filter(snake => snake.controlledBy === "computer" && snake.deadForSeconds === null && snake.bodyPoints.length > 2);
     const middleOfScreen = { x: viewWidth / 2, y: viewHeight / 2 };
@@ -224,7 +237,7 @@
     }
     // Defence: cut the threatening snake roughly behind its head (8 to 28 body points: a person cannot know
     // the exact starving length; before 2026-11-30 it used 0.8 x the starving length, perfect knowledge).
-    if (!targets.length && Math.random() < bot.defenceChance) {
+    if (!targets.length && planDraw(bot, "defence") < bot.defenceChance) {
       const threat = nearestThreat(player, acrossWrap || bot.wrapThreats, bot.threatSeconds);
       if (threat) targets.push(threat.snake.bodyPoints[Math.min(threat.snake.bodyPoints.length - 1, 8 + Math.floor(Math.random() * 21))]);
     }
@@ -238,9 +251,9 @@
     // Hunting: a share of decisions targets a computer snake's body (cutting gives length, and it is how
     // computer snakes are cleared), else food.
     const short = player.bodyPoints.length < 2 * settings.minimumLivingBodyPointCount + 40;
-    const holdsBack = short && Math.random() < bot.eatWhenShortChance;
+    const holdsBack = short && planDraw(bot, "eatWhenShort") < bot.eatWhenShortChance;
     const huntChance = bot.huntWhenCrowded ? (computers.length >= 3 ? 1 : 0) : bot.huntWhenLong && player.bodyPoints.length <= 150 ? 0 : bot.huntChance;
-    if (!targets.length && !holdsBack && Math.random() < huntChance) {
+    if (!targets.length && !holdsBack && planDraw(bot, "hunt") < huntChance) {
       let hunted = computers;
       if (bot.huntFromBehind) {
         // Heads pointing away from the player: the player is behind them.
@@ -251,7 +264,7 @@
         const longest = Math.max(...hunted.map(snake => snake.bodyPoints.length));
         hunted = hunted.filter(snake => snake.bodyPoints.length === longest);
       }
-      if (hunted.length && Math.random() < bot.killCutChance) {
+      if (hunted.length && planDraw(bot, "killCut") < bot.killCutChance) {
         const shortest = Math.min(...hunted.map(snake => snake.bodyPoints.length));
         hunted = hunted.filter(snake => snake.bodyPoints.length === shortest);
       }
@@ -274,7 +287,7 @@
     if (!targets.length) {
       foodTargets = true;
       // Food race: skip food that a computer snake's head gets to sooner (in time, by the margin).
-      const racing = Math.random() < bot.foodRaceChance;
+      const racing = planDraw(bot, "foodRace") < bot.foodRaceChance;
       const playerSpeed = currentSnakeSpeed(player);
       for (const food of foods) {
         if (racing) {
@@ -390,6 +403,8 @@
       if (!player) break;
       maximumPlayerLength = Math.max(maximumPlayerLength, player.bodyPoints.length);
       bot.secondsUntilDecision -= timeStepSeconds;
+      bot.planAgeSeconds += timeStepSeconds;
+      if (bot.planAgeSeconds >= bot.planSeconds) { bot.planDraws = {}; bot.planAgeSeconds = 0; }
       if (bot.secondsUntilDecision <= 0) { decide(bot, player); bot.secondsUntilDecision = bot.reactionSeconds * (0.7 + Math.random() * 0.6) * (bot.steadyHands && bot.calm ? 1.6 : 1); }
       driveKeys(bot, timeStepSeconds);
       simulatedMilliseconds += timeStepSeconds * 1000;

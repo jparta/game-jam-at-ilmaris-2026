@@ -408,3 +408,35 @@ On C with hunting 0.6, lasting 30 s after the first computer snake falls 52 / 52
 So the rule "hunting chance = skill" does not cause the flat top: with hunting the same for every skill, clearing still falls from 0.6 to 1.0. In round 13 the extra hunting of the top skills was hiding a fall. Hunting more raises clearing at every skill on C (0.3 to 0.9: +12 points at 0.6, +30 at 1.0) and barely matters with the defaults. Something else that grows with skill makes the last steps harder.
 
 Besides the basic traits (reaction time, time between taps, look-ahead, aim error), six advanced traits also grow with skill: preferring the middle of the screen, the food race, eating when short, the kill cut, defence and seeing across the screen edges. Round 15 swaps one trait at a time between skill 0.6 and 1.0 (0.6 with 1.0's value, and 1.0 with 0.6's value), on C with hunting fixed at 0.6: 22 cells of 3,000 games.
+
+#### Round 15 results: one skill trait swapped at a time (66,000 games, 3,000 per cell, analysed 06:00)
+
+On C with hunting fixed at 0.6. "Cleared" is the share of games that cleared the board alive; the standard error of a difference between two cells is about 1.8 points. Survival is the whole game, in seconds; the first computer snake appears at the player's first self-cut.
+
+| Cell | Cleared | Survival | First computer snake at | Self-cuts | Most computer snakes at once |
+|---|---|---|---|---|---|
+| 0.6 plain | 50.0 | 152 | 86 s | 6.7 | 2.1 |
+| 1.0 plain | 44.8 | 89 | 48 s | 2.3 | 2.8 |
+| 0.6 with 1.0's reaction time (0.10 s, not 0.24) | 44.5 | 80 | 41 s | 3.4 | 2.6 |
+| 1.0 with 0.6's reaction time | 46.4 | 119 | 66 s | 2.9 | 2.3 |
+| 0.6 with 1.0's time between taps (0.12 s, not 0.184) | 47.8 | 124 | 67 s | 4.6 | 2.3 |
+| 1.0 with 0.6's time between taps | 48.2 | 72 | 37 s | | 2.7 |
+| 1.0 with 0.6's look-ahead (176, not 260 pixels) | 47.6 | 109 | 60 s | | 3.1 |
+| 1.0 with 0.6's aim error (14, not 3 degrees) | 47.3 | 99 | 52 s | | 2.6 |
+| 0.6 with 1.0's middle preference | 48.2 | 172 | 99 s | | 1.7 |
+| 1.0 with 0.6's food race (0.33 of decisions, not all) | 51.8 | 96 | 48 s | | 2.8 |
+| 1.0 with 0.6's eating when short (0.2, not all) | 49.7 | 95 | 47 s | | 2.8 |
+| 0.6 with 1.0's kill cut | 50.0 | 153 | 88 s | | 2.1 |
+| 0.6 with 1.0's defence (0.9, not 0) | 52.4 | 157 | 88 s | | 2.0 |
+| 1.0 with 0.6's defence (none) | 37.2 | 80 | 48 s | | 2.9 |
+| 0.6 with 1.0's sight across edges (all, not none) | 54.5 | 133 | 74 s | | 2.2 |
+| 1.0 with 0.6's sight across edges (none) | 36.4 | 90 | 51 s | | 2.9 |
+
+The other swaps changed clearing by 2 points or less. Blank cells were not tabulated.
+
+Findings:
+- Defence and sight across the screen edges help clearing (removing them from the 1.0 bot: -8 points each). They grow with skill and work in the expected direction.
+- The food race and eating when short hurt the 1.0 bot (about 5 to 7 points when lowered to 0.6's level).
+- The fast reaction time is the biggest single cause of the fast and short game. With 1.0's reaction time the 0.6 bot clears 5.5 points less, meets the first computer snake at 41 s instead of 86 s, and survives 80 s instead of 152 s. Faster taps do the same, less strongly. The 1.0 bot dies in 99% of games, mostly cut by a computer snake (86%); the 0.6 bot dies in 85%.
+
+A likely mechanism, in the bot itself: at every decision the bot draws its plan again (hunt, defend, race for food, sight across edges), so a bot that decides every 0.10 s switches plans more often than one that decides every 0.24 s. Whether a person does something like this is the human's judgement; round 16 only tests the mechanism. Round 16 is a random mix on C (hunting = skill as normal), skills 0.4 / 0.6 / 0.8 / 1.0, 8,000 games each, with four switches: planHold (the plan's draws are kept for 0.6 s; steering is still every decision; added to bot-harness.js), slowerReaction (twice the time between decisions), noFoodRace and noEatWhenShort. If plan switching is the mechanism, planHold helps most at the top and lessens the harm of fast reactions (a planHold + slowerReaction interaction).
