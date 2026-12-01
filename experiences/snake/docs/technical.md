@@ -393,3 +393,18 @@ Survival (whole game) at 0.2-1.0 for the last one: 151 / 206 / 153 / 103 / 106 s
 With the defaults the last two steps fall as skill rises from 0.6: the top bot clears in 8% of games, the 0.6 bot in 21%. Every changed configuration reverses that, but from 0.6 to 1.0 clearing rises by at most 10 points (50 to 60 in the last one). The search score prefers R9 (67.0) only because its weak bots reach few steps, which puts its half skills near the evenly spaced targets; the score's targets were the agent's choice. Bigger food moves the first three steps to lower skills (grew at 0.2: 8% to 33-38%).
 
 The survival time falls from 0.6 to 0.8 in every configuration. The bot's chance to hunt equals its skill (0.6 at 0.6, 1.0 at 1.0). Round 14 tests whether that causes the flat top: the hunting chance fixed at 0.3, 0.6 or 0.9 for every skill from 0.6 to 1.0, on the last configuration above (C) and on the defaults, 3,000 games per cell.
+
+#### Round 14 results: the hunting chance fixed (90,000 games, 3,000 per cell, analysed 05:43)
+
+Share of games that cleared the board alive at skills 0.6 / 0.7 / 0.8 / 0.9 / 1.0 (standard error about 1 point), tabulated with tests/ladder-table.py:
+
+| Configuration | Hunting 0.3 | Hunting 0.6 | Hunting 0.9 |
+|---|---|---|---|
+| C | 46 / 39 / 34 / 28 / 27 | 52 / 50 / 47 / 45 / 45 | 57 / 59 / 56 / 57 / 57 |
+| Defaults | 21 / 20 / 13 / 6 / 5 | 19 / 20 / 13 / 7 / 6 | 21 / 21 / 14 / 9 / 7 |
+
+On C with hunting 0.6, lasting 30 s after the first computer snake falls 52 / 52 / 49 / 46 / 45 and survival 156 / 114 / 96 / 89 / 89 s; growing and cutting itself stay at 93-99% at every skill and hunting level. Cutting a computer snake rises with skill (64 to 80% at hunting 0.6).
+
+So the rule "hunting chance = skill" does not cause the flat top: with hunting the same for every skill, clearing still falls from 0.6 to 1.0. In round 13 the extra hunting of the top skills was hiding a fall. Hunting more raises clearing at every skill on C (0.3 to 0.9: +12 points at 0.6, +30 at 1.0) and barely matters with the defaults. Something else that grows with skill makes the last steps harder.
+
+Besides the basic traits (reaction time, time between taps, look-ahead, aim error), six advanced traits also grow with skill: preferring the middle of the screen, the food race, eating when short, the kill cut, defence and seeing across the screen edges. Round 15 swaps one trait at a time between skill 0.6 and 1.0 (0.6 with 1.0's value, and 1.0 with 0.6's value), on C with hunting fixed at 0.6: 22 cells of 3,000 games.
