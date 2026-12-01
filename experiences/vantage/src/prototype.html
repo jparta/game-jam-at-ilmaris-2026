@@ -206,18 +206,35 @@ canvas.addEventListener("wheel", event => {
 const toScreenX = worldX => viewWidth / 2 + worldX * zoom;
 const toScreenY = worldY => viewHeight / 2 + worldY * zoom;
 
-// Draws the dots onto the small offscreen canvas and returns its pixels' alpha values.
+// A dot is drawn and counted only when it can be seen (asked for by the human, 2026-12-01): its radius on
+// screen is at least this many pixels, and some of it is inside the view.
+const SMALLEST_VISIBLE_DOT_RADIUS_PIXELS = 0.15;
+function isDotVisible(dot) {
+  const screenRadius = dot.radiusInWorldUnits * zoom;
+  if (screenRadius < SMALLEST_VISIBLE_DOT_RADIUS_PIXELS) return false;
+  const screenX = toScreenX(dot.x), screenY = toScreenY(dot.y);
+  return screenX + screenRadius > 0 && screenX - screenRadius < viewWidth && screenY + screenRadius > 0 && screenY - screenRadius < viewHeight;
+}
+// Adds a circle to the current path; all the dots are filled at once, which is much faster than one fill
+// per dot (overlaps are filled the same either way).
+function addCircleToPath(drawingContext, centerX, centerY, radius) {
+  drawingContext.moveTo(centerX + radius, centerY);
+  drawingContext.arc(centerX, centerY, radius, 0, Math.PI * 2);
+}
+
+// Draws the visible dots onto the small offscreen canvas and returns its pixels' alpha values.
 function sampleCoverage() {
   resizeCoverageCanvas();
   const scale = 1 / VANTAGE_SETTINGS.coverageSampleDownscale.value;
   coverageContext.setTransform(1, 0, 0, 1, 0, 0);
   coverageContext.clearRect(0, 0, coverageCanvas.width, coverageCanvas.height);
   coverageContext.fillStyle = "#000";
+  coverageContext.beginPath();
   for (const dot of dots) {
-    coverageContext.beginPath();
-    coverageContext.arc(toScreenX(dot.x) * scale, toScreenY(dot.y) * scale, Math.max(0.3, dot.radiusInWorldUnits * zoom * scale), 0, Math.PI * 2);
-    coverageContext.fill();
+    if (!isDotVisible(dot)) continue;
+    addCircleToPath(coverageContext, toScreenX(dot.x) * scale, toScreenY(dot.y) * scale, Math.max(0.3, dot.radiusInWorldUnits * zoom * scale));
   }
+  coverageContext.fill();
   return coverageContext.getImageData(0, 0, coverageCanvas.width, coverageCanvas.height).data;
 }
 // Share of covered samples inside a rectangle of the offscreen canvas (in its own pixels).
@@ -261,13 +278,12 @@ function draw() {
   context.fillStyle = "#ffffff";
   context.fillRect(0, 0, viewWidth, viewHeight);
   context.fillStyle = "#000000";
+  context.beginPath();
   for (const dot of dots) {
-    const screenRadius = dot.radiusInWorldUnits * zoom;
-    if (screenRadius < 0.15) continue;
-    context.beginPath();
-    context.arc(toScreenX(dot.x), toScreenY(dot.y), Math.max(screenRadius, 0.5), 0, Math.PI * 2);
-    context.fill();
+    if (!isDotVisible(dot)) continue;
+    addCircleToPath(context, toScreenX(dot.x), toScreenY(dot.y), Math.max(dot.radiusInWorldUnits * zoom, 0.5));
   }
+  context.fill();
 }
 
 buildSettingRows();

@@ -12,6 +12,12 @@ Density is the share of the whole screen that is covered, overlaps counted once.
 
 Until 2026-12-01 a quarter of the density was the covered share inside a square around the newest dot. The human removed it because the zoom was jittery: every new dot moved that square, so the density jumped and the zoom went back and forth. In a headless test (one minute of automatic adding at 2 dots per second, the same random positions) the zoom changed direction 72 times before and 0 times after.
 
+### Only visible dots
+
+Drawing and the density count both skip dots that can't be seen (asked for by the human, 2026-12-01): a dot is used only when its radius on screen is at least 0.15 pixels and some of it is inside the view. All the used dots are filled as one path instead of one fill each. In a headless test at 1898 × 982 with automatic adding, only about 90 dots were visible however many there were, and a frame's update took about 1 ms at 500, 2,000 and 5,000 dots (before: 2.5, 6.3 and 17.5 ms, growing with every dot).
+
+The zoom keeps falling as dots are added (about 10^-124 after 5,000 dots in that test). A number this small runs out at about 10^-308, so after roughly 12,000 dots the zoom would reach zero and the page would stop working. Not handled yet.
+
 ### Starting maximum density
 
 At the start (and after a reset), the maximum is set so that the fifth dot that doesn't overlap the others starts the zoom-out (the number is a setting). One dot alone is measured the same way as the real density, so sampling errors don't move the threshold. With n separate dots, the density is about n times one dot's, and the maximum sits halfway between n − 1 and n dots: 4.5 × one dot's density.
