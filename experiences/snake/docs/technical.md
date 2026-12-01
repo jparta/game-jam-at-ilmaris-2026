@@ -681,3 +681,7 @@ Built from the human's decisions of 2026-12-01: holding a key longer turns sharp
 - The settings panel got a choice type (a drop-down menu); pasted settings accept a choice only if it is one of its options.
 
 Checked headlessly (a Chrome page driven like the trials): with a 1 s ramp from 1× to 8×, the multiplier after 0.25 / 0.5 / 0.75 / 1 s was 2.75 / 4.5 / 6.25 / 8 (even), 4.5 / 5.95 / 7.06 / 8 (fast first), 1.44 / 2.75 / 4.94 / 8 (slow first). With "carries on" and a 0.5 s fall-back, a 0.5 s hold, 0.2 s release and re-press continued from 0.1. Games ran with holding, both / add up and both / bigger wins without page errors. The simulation bot still taps only.
+
+#### Round 31 results: preset D with the strict ladder (10,000 games, 2,000 per skill, 1/60 s)
+
+Lasted 30 s is now 30 seconds alive with a computer snake on the board, added up; cleared is the board emptying after 3+ computer snakes were alive at once (the human's decisions of 2026-12-01). At skills 0.2 / 0.4 / 0.6 / 0.8 / 1.0: grew 38 / 75 / 93 / 97 / 94%, cut itself 23 / 73 / 94 / 98 / 94%, cut a computer snake 3 / 24 / 56 / 72 / 84%, lasted 30 s 0 / 2 / 17 / 32 / 40%, cleared 0 / 1 / 3 / 5 / 18%. Every step rises with skill up to 1.0 except grew and cut itself, which are near their ceiling from 0.6. The human's 37 recorded games (at the prototype defaults, not D) on the same measures: lasted 30 s 27%, cleared 0%.
