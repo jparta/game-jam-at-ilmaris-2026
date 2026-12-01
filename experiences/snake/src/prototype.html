@@ -66,6 +66,7 @@ function sendToSite(message) { if (window.parent !== window) window.parent.postM
 const OBJECTIVE_STORAGE_KEY = "snake-objective";
 const GOLD_SPLASH_RGB = [212, 160, 23];
 const SILVER_SPLASH_RGB = [168, 169, 173];
+const SILVER_SHARE_OF_SCREEN_DIAGONAL = 1 / 3; // the silver step's length, as a share of the screen's diagonal
 const GOLD_SPLASH_MILLISECONDS = 1500; // the fade back
 // The splash comes on gradually (an ease-in-out over this long) and then fades back (decided by the
 // human, 2026-11-30: coming on at once was too abrupt).
@@ -116,11 +117,12 @@ function colorWithGoldSplash(baseRgb) {
   return `rgb(${mixed.join(", ")})`;
 }
 // Snake's objective, in two steps (decided by the human, 2026-11-30). First, the player's own snake as
-// long, along its body, as the screen's diagonal: a silver splash, once ever. Then, the player's snake
+// long, along its body, as a third of the screen's diagonal (a third since 2026-12-01: the whole diagonal,
+// 353-442 body points on the human's screens, was out of reach): a silver splash, once ever. Then, the player's snake
 // cutting a computer snake: the gold splash, and the objective is done.
 function checkSnakeObjective(player) {
   if (objectiveProgress.completed || objectiveProgress.lengthReached || !player) return;
-  if (player.bodyPoints.length * BODY_POINT_SPACING_PIXELS < Math.hypot(viewWidth, viewHeight)) return;
+  if (player.bodyPoints.length * BODY_POINT_SPACING_PIXELS < SILVER_SHARE_OF_SCREEN_DIAGONAL * Math.hypot(viewWidth, viewHeight)) return;
   objectiveProgress.lengthReached = true;
   saveObjectiveProgress();
   goldSplashStartTime = performance.now(); splashRgb = SILVER_SPLASH_RGB;
