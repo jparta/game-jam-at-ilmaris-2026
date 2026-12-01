@@ -54,6 +54,18 @@
     }
     originalSplitSnakeAt(snake, hitIndex, cutter);
   };
+  // Computer snakes created in the game, in total (asked for by the human, 2026-12-01), and how many of them were
+  // shorter than the starving length at birth and so died at once, never counted among the snakes alive.
+  let computerSnakesCreated = 0, computerSnakesBornStarving = 0;
+  const originalCreateSnake = createSnake;
+  createSnake = (...creationArguments) => {
+    const created = originalCreateSnake(...creationArguments);
+    if (created.controlledBy === "computer") {
+      computerSnakesCreated++;
+      if (created.bodyPoints.length < settings.minimumLivingBodyPointCount) computerSnakesBornStarving++;
+    }
+    return created;
+  };
   performance.now = () => simulatedMilliseconds;
   window.requestAnimationFrame = () => 0;
   const lerp = (low, high, share) => low + (high - low) * share;
@@ -393,6 +405,7 @@
     }
     if (settingSwitches) switches = { ...(switches || {}), ...settingSwitchStates };
     computerFoodEaten = 0; computerSelfCuts = 0; loneComputerSelfCuts = 0; firstSelfCutLength = null;
+    computerSnakesCreated = 0; computerSnakesBornStarving = 0;
     let computerSnakeSeconds = 0, loneComputerSeconds = 0, maximumPlayerLength = 0, lengthWithComputersSum = 0, secondsWithComputers = 0;
     let firstComputerSeconds = null, zeroAgainSeconds = null, playerSelfCuts = 0, playerCutByComputer = 0, computerCutByPlayer = 0, maximumComputers = 0, foodEaten = 0;
     // Every time the board empties of computer snakes (2026-12-01): when, and the most computer snakes at once since
@@ -438,7 +451,7 @@
     const cutAtDeath = diedAt && events.find(([seconds, kind]) => (kind === "player-cut-by-computer" || kind === "player-cut-self") && Math.abs(seconds - diedAt[0]) < 0.01);
     const deathCause = player ? "alive" : cutAtDeath ? cutAtDeath[1] : "starved";
     for (const clear of clears) clear.playerCutsOfComputers = events.filter(([seconds, kind]) => kind === "player-cut-computer" && seconds <= clear.seconds + 1e-6).length;
-    return { deathCause, survivedSeconds, alive: !!player, firstComputerSeconds, zeroAgainSeconds, playerSelfCuts, playerCutByComputer, computerCutByPlayer, maximumComputers, foodEaten, computerFoodEaten, computerSelfCuts, computerSnakeSeconds, loneComputerSeconds, loneComputerSelfCuts, maximumPlayerLength, meanLengthWithComputers: secondsWithComputers ? lengthWithComputersSum / secondsWithComputers : null, firstSelfCutLength, clears, switches };
+    return { deathCause, survivedSeconds, alive: !!player, firstComputerSeconds, zeroAgainSeconds, playerSelfCuts, playerCutByComputer, computerCutByPlayer, maximumComputers, foodEaten, computerFoodEaten, computerSelfCuts, computerSnakeSeconds, loneComputerSeconds, loneComputerSelfCuts, maximumPlayerLength, meanLengthWithComputers: secondsWithComputers ? lengthWithComputersSum / secondsWithComputers : null, firstSelfCutLength, clears, computerSnakesCreated, computerSnakesBornStarving, switches };
   };
   return "bot ready";
 })();
