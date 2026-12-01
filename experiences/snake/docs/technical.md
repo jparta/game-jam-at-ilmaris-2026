@@ -685,3 +685,7 @@ Checked headlessly (a Chrome page driven like the trials): with a 1 s ramp from 
 #### Round 31 results: preset D with the strict ladder (10,000 games, 2,000 per skill, 1/60 s)
 
 Lasted 30 s is now 30 seconds alive with a computer snake on the board, added up; cleared is the board emptying after 3+ computer snakes were alive at once (the human's decisions of 2026-12-01). At skills 0.2 / 0.4 / 0.6 / 0.8 / 1.0: grew 38 / 75 / 93 / 97 / 94%, cut itself 23 / 73 / 94 / 98 / 94%, cut a computer snake 3 / 24 / 56 / 72 / 84%, lasted 30 s 0 / 2 / 17 / 32 / 40%, cleared 0 / 1 / 3 / 5 / 18%. Every step rises with skill up to 1.0 except grew and cut itself, which are near their ceiling from 0.6. The human's 37 recorded games (at the prototype defaults, not D) on the same measures: lasted 30 s 27%, cleared 0%.
+
+#### The human's games with press-length turning (recordings 2026-12-01-09-28-35)
+
+16 games at the prototype defaults (cut share 0.1, speed gain 75) with press-length turning, the human trying its settings. The last 7, which the human called "quite fun": holding only, ramp "curve" 0.7 (a little fast first), 0.5 s to the most (8×), starting over on every press. Key presses fell from a median 199 a minute (the morning's tapping games) to 88. On the strict ladder: grew 6%, cut itself 100%, cut a computer snake 88%, lasted 30 s 19%, cleared 0%; median survival 26 s.
