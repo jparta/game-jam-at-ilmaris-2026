@@ -451,7 +451,7 @@
     const cutAtDeath = diedAt && events.find(([seconds, kind]) => (kind === "player-cut-by-computer" || kind === "player-cut-self") && Math.abs(seconds - diedAt[0]) < 0.01);
     const deathCause = player ? "alive" : cutAtDeath ? cutAtDeath[1] : "starved";
     for (const clear of clears) clear.playerCutsOfComputers = events.filter(([seconds, kind]) => kind === "player-cut-computer" && seconds <= clear.seconds + 1e-6).length;
-    return { deathCause, survivedSeconds, alive: !!player, firstComputerSeconds, zeroAgainSeconds, playerSelfCuts, playerCutByComputer, computerCutByPlayer, maximumComputers, foodEaten, computerFoodEaten, computerSelfCuts, computerSnakeSeconds, loneComputerSeconds, loneComputerSelfCuts, maximumPlayerLength, meanLengthWithComputers: secondsWithComputers ? lengthWithComputersSum / secondsWithComputers : null, firstSelfCutLength, clears, computerSnakesCreated, computerSnakesBornStarving, switches };
+    return { deathCause, survivedSeconds, alive: !!player, firstComputerSeconds, zeroAgainSeconds, playerSelfCuts, playerCutByComputer, computerCutByPlayer, maximumComputers, foodEaten, computerFoodEaten, computerSelfCuts, computerSnakeSeconds, loneComputerSeconds, loneComputerSelfCuts, maximumPlayerLength, meanLengthWithComputers: secondsWithComputers ? lengthWithComputersSum / secondsWithComputers : null, firstSelfCutLength, clears, secondsWithComputers, computerSnakesCreated, computerSnakesBornStarving, switches };
   };
   return "bot ready";
 })();
