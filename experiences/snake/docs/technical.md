@@ -603,3 +603,9 @@ What the night found:
 - A faster player turn rate (75) helps weak bots but costs the top bot 18 points (round 19), likely by overshooting with its fast taps; whether people do the same is the human's judgement.
 - The trials' 1/30 s step gives the same comparisons as the game's 1/60 s, with levels a few points apart (rounds 24-25).
 - A dip at skill 0.8 (clearing no higher than at 0.6) appears in most presets. Round 26 looks at whether one of the advanced traits that are half on at 0.8 causes it.
+
+#### Round 26 results: the dip at 0.8, advanced traits (21,000 games, 3,000 per cell, analysed 08:31)
+
+On DT at skill 0.8 (1/30 s), each of the three advanced traits that are partly on at 0.8 set to skill 0.6's value or skill 1.0's value. Cleared: plain 63.8%; kill cut at 0.6's / 1.0's value 65.5 / 64.0%; defence 64.0 / 66.1%; sight across edges 64.7 / 65.7%. All within 2.3 points of plain (standard error of a difference about 1.8 points), so none of the three causes the dip on its own.
+
+Round 27 tries the two basic traits that set the bot's tempo: skill 0.8 with 0.6's or 1.0's reaction time and time between taps, 3,000 games per cell.
