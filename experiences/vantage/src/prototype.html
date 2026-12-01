@@ -143,6 +143,23 @@ resizeCanvas();
 // Camera centered on world (0, 0); zoom = screen pixels per world unit.
 let dots = []; // { x, y, radiusInWorldUnits }
 let zoom = 1;
+// The zoom keeps falling as dots are added, and a number below about 1e-308 becomes zero. So when the
+// zoom falls below WORLD_RESCALE_BELOW_ZOOM, the world is rescaled: the zoom is multiplied by
+// WORLD_RESCALE_FACTOR and every dot's position and radius divided by it, which leaves the screen exactly
+// as it was (like going up a level on a map). worldRescaleCount says how many times this has happened, so
+// the starting zoom in today's units is WORLD_RESCALE_FACTOR ^ worldRescaleCount.
+const WORLD_RESCALE_BELOW_ZOOM = 1e-6, WORLD_RESCALE_FACTOR = 1e6;
+let worldRescaleCount = 0;
+const startingZoomInCurrentUnits = () => Math.pow(WORLD_RESCALE_FACTOR, worldRescaleCount); // Infinity after about 51 rescalings, which only lifts the cap
+function rescaleWorldIfZoomIsSmall() {
+  if (zoom >= WORLD_RESCALE_BELOW_ZOOM) return;
+  zoom *= WORLD_RESCALE_FACTOR;
+  for (const dot of dots) { dot.x /= WORLD_RESCALE_FACTOR; dot.y /= WORLD_RESCALE_FACTOR; dot.radiusInWorldUnits /= WORLD_RESCALE_FACTOR; }
+  // A radius that became zero can't be stored any smaller; such a dot is about 1e-300 times its first
+  // size on screen and can't be seen again, so it is dropped.
+  dots = dots.filter(dot => dot.radiusInWorldUnits > 0);
+  worldRescaleCount++;
+}
 let secondsUntilNextDot = 0;
 let secondsSinceFirstDot = null; // null until the first dot is placed
 
@@ -159,7 +176,7 @@ function startingMaximumDensity() {
   return clamp((VANTAGE_SETTINGS.separateDotsThatStartZoomOut.value - 0.5) * oneDotDensity, MINIMUM_MAXIMUM_DENSITY, MAXIMUM_MAXIMUM_DENSITY);
 }
 function startOver() {
-  dots = []; zoom = 1; secondsUntilNextDot = 0; secondsSinceFirstDot = null;
+  dots = []; zoom = 1; worldRescaleCount = 0; secondsUntilNextDot = 0; secondsSinceFirstDot = null;
   VANTAGE_SETTINGS.automaticAdding.value = false;
   VANTAGE_SETTINGS.dotsPerSecond.value = VANTAGE_SETTINGS.startingDotsPerSecond.value;
   VANTAGE_SETTINGS.maximumDensity.value = startingMaximumDensity();
@@ -179,9 +196,16 @@ window.addEventListener("keydown", event => {
 
 function addDot(worldX, worldY) {
   // Same on-screen size at the moment of adding, whatever the zoom is.
-  dots.push({ x: worldX, y: worldY, radiusInWorldUnits: DOT_RADIUS_WHEN_ADDED_PIXELS / zoom });
+  const newDot = { x: worldX, y: worldY, radiusInWorldUnits: DOT_RADIUS_WHEN_ADDED_PIXELS / zoom };
+  // A dot wholly inside another dot can never be seen (all dots are the same colour, and the zoom scales
+  // both alike), so it is not kept (asked for by the human, 2026-12-01). Dots hidden only by several
+  // dots together are kept.
+  const isInside = (inner, outer) => Math.hypot(inner.x - outer.x, inner.y - outer.y) + inner.radiusInWorldUnits <= outer.radiusInWorldUnits;
+  if (dots.some(dot => isInside(newDot, dot))) dotsHiddenAtAdding++;
+  else { dots = dots.filter(dot => !isInside(dot, newDot)); dots.push(newDot); }
   if (secondsSinceFirstDot === null) secondsSinceFirstDot = 0;
 }
+let dotsHiddenAtAdding = 0; // for the readout
 // A random position where the whole dot is inside the view.
 function addDotAtRandomVisiblePosition() {
   const radius = DOT_RADIUS_WHEN_ADDED_PIXELS / zoom;
@@ -266,10 +290,13 @@ function update(elapsedSeconds) {
   // Dot areas on screen grow with zoom squared, so this zoom puts the density about at the maximum
   // (overlaps make it approximate; the easing corrects it over the next frames).
   lastMeasuredDensity = measureDensity();
-  const zoomAtMaximumDensity = lastMeasuredDensity > 0 ? zoom * Math.sqrt(VANTAGE_SETTINGS.maximumDensity.value / lastMeasuredDensity) : 1;
-  const targetZoom = Math.min(1, zoomAtMaximumDensity);
+  const startingZoom = startingZoomInCurrentUnits();
+  const zoomAtMaximumDensity = lastMeasuredDensity > 0 ? zoom * Math.sqrt(VANTAGE_SETTINGS.maximumDensity.value / lastMeasuredDensity) : startingZoom;
+  const targetZoom = Math.min(startingZoom, zoomAtMaximumDensity);
   zoom += (targetZoom - zoom) * (1 - Math.exp(-elapsedSeconds * VANTAGE_SETTINGS.zoomSmoothingPerSecond.value));
-  readout.textContent = `density ${lastMeasuredDensity.toFixed(4)} · dots ${dots.length} · zoom ${zoom.toFixed(3)}`;
+  rescaleWorldIfZoomIsSmall();
+  const zoomSinceStartLog10 = Math.log10(zoom) - worldRescaleCount * Math.log10(WORLD_RESCALE_FACTOR);
+  readout.textContent = `density ${lastMeasuredDensity.toFixed(4)} · dots kept ${dots.length} · zoom 10^${zoomSinceStartLog10.toFixed(1)}`;
 }
 
 function draw() {

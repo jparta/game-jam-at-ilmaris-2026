@@ -16,7 +16,13 @@ Until 2026-12-01 a quarter of the density was the covered share inside a square 
 
 Drawing and the density count both skip dots that can't be seen (asked for by the human, 2026-12-01): a dot is used only when its radius on screen is at least 0.15 pixels and some of it is inside the view. All the used dots are filled as one path instead of one fill each. In a headless test at 1898 × 982 with automatic adding, only about 90 dots were visible however many there were, and a frame's update took about 1 ms at 500, 2,000 and 5,000 dots (before: 2.5, 6.3 and 17.5 ms, growing with every dot).
 
-The zoom keeps falling as dots are added (about 10^-124 after 5,000 dots in that test). A number this small runs out at about 10^-308, so after roughly 12,000 dots the zoom would reach zero and the page would stop working. Not handled yet.
+A dot wholly inside another dot is not kept (asked for by the human, 2026-12-01): all dots are one colour and the zoom scales them alike, so it can never be seen. A new dot is usually bigger in world units than every older one (it is added at a smaller zoom), so it often swallows older dots. Dots hidden only by several dots together are kept. In the test below, 2,000 added dots left 335 kept.
+
+### Rescaling the world
+
+The zoom keeps falling as dots are added, and a number below about 10^-308 becomes zero, which would stop the page after roughly 12,000 dots. So when the zoom falls below 10^-6, the zoom is multiplied by 10^6 and every dot's position and radius divided by 10^6. The screen stays exactly the same (like going up a level on a map). The rescaling count gives the starting zoom in today's units (10^6 to the power of the count), which still caps zooming back in. A dot whose radius becomes zero is dropped: it is then about 10^-300 times its first size on screen. The readout shows the zoom since the start as a power of ten.
+
+Headless test (1898 × 982, automatic adding at 20 dots a second, 15,000 dots): 61 rescalings, the zoom since the start at 10^-369, every position and radius a finite number, the density steady at about 0.0087, about 1.25 ms per update throughout, and a pixel-for-pixel identical screen before and after a rescaling.
 
 ### Starting maximum density
 

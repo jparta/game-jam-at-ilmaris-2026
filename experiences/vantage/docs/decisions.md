@@ -30,3 +30,5 @@
 - **Density from the whole screen only.** Decided by the human: the part of the density measured around the newest dot is removed, because the zoom was jittery.
 - **Settings in the panel.** Asked for by the human: Vantage's settings can be set in the prototype's panel. The agent chose which: every tuning value except the dot size, which the human decided earlier can't be changed.
 - **Only visible dots drawn and counted.** Asked for by the human. The agent chose the rule (at least 0.15 px in radius on screen, and partly inside the view) and also fills all dots as one path.
+- **Rescaling the world.** Approved by the human: the world is rescaled when the zoom gets very small, so the page keeps working however many dots are added. The agent chose the numbers (below 10^-6, by 10^6).
+- **Dots inside another dot removed.** Asked for by the human. The agent removes only dots wholly inside one other dot, since that never changes the screen.
