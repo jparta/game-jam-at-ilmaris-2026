@@ -6,4 +6,4 @@ The words in the language of the first word are bigger than the words in the oth
 
 The up and down arrow keys change the depth of the network. On a trackpad, two fingers move the view around and pinching zooms. With a mouse, the wheel zooms and dragging moves the view.
 
-Clicking on a word opens that word's Wiktionary page. While a network is shown, typing edits its word; the reset button also stays, for starting from an empty word. The reset button appears as soon as the network has been found to the current depth.
+Clicking on a word opens that word's Wiktionary page. While a network is shown, typing edits its word. There is no reset button.
