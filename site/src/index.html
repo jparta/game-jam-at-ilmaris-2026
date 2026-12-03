@@ -73,7 +73,8 @@ const BUBBLE_HOMES = [{ x: 0.2, y: 0.42 }, { x: 0.4, y: 0.56 }, { x: 0.6, y: 0.4
 
 // ---------- settings (playtesting panel) ----------
 // Lengths are in vmin (1% of the screen's shorter side), so the motion scales with the screen.
-// Settings live only in this page: a reload starts from the defaults, pasted by the human on 2026-11-30.
+// Settings live only in this page: a reload starts from the defaults, pasted by the human on 2026-11-30
+// (push away and pull-home exponent again on 2026-12-03, for a slower avoidance).
 const SETTING_DEFINITIONS = {
   bubbleWidthVmin: { category: "Shape", label: "bubble width (vmin)", min: 4, max: 40, step: 0.5, value: 13 },
   bubbleHeightShare: { category: "Shape", label: "bubble height, share of its width", min: 0.5, max: 1, step: 0.01, value: 0.75 },
@@ -82,9 +83,9 @@ const SETTING_DEFINITIONS = {
   floatSpring: { category: "Floating", label: "pull toward the target, per second squared", min: 0.1, max: 30, step: 0.1, value: 1.4 },
   damping: { category: "Floating", label: "damping, per second", min: 0, max: 20, step: 0.1, value: 2 },
   avoidRadiusVmin: { category: "Avoiding the pointer", label: "avoids the pointer within (vmin)", min: 0, max: 60, step: 0.5, value: 20 },
-  avoidAcceleration: { category: "Avoiding the pointer", label: "push away, at the pointer (vmin per second squared)", min: 0, max: 3000, step: 10, value: 340 },
+  avoidAcceleration: { category: "Avoiding the pointer", label: "push away, at the pointer (vmin per second squared)", min: 0, max: 3000, step: 10, value: 100 },
   homePull: { category: "Avoiding the pointer", label: "pull home, beyond the floating radius (vmin per second squared at 1 vmin)", min: 0, max: 200, step: 0.5, value: 6 },
-  homePullExponent: { category: "Avoiding the pointer", label: "pull home grows with distance to the power", min: 1, max: 4, step: 0.05, value: 2 },
+  homePullExponent: { category: "Avoiding the pointer", label: "pull home grows with distance to the power", min: 1, max: 4, step: 0.05, value: 1.5 },
   shimmerStrength: { category: "Shimmer", label: "iridescence strength (opacity)", min: 0, max: 1, step: 0.05, value: 1 },
   shimmerTurnSeconds: { category: "Shimmer", label: "iridescence turns once every, seconds", min: 1, max: 60, step: 0.5, value: 12 },
 };

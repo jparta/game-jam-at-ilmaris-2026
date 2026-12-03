@@ -44,3 +44,4 @@
 - **2026-11-30 — R resets.** Decided by the human: the R key does what the reset button does. The agent made it work also before the button has faded in. Not in Map of Meaning, where letters type the word.
 - **2026-11-30 — Thicker borders.** Asked for by the human; the agent added a ring of the bubble's color around thumbnails (see technical.md) and asked what border shows without a thumbnail.
 - **2026-11-30 — No thumbnails.** Decided by the human: the thumbnail option is removed (both the still pictures and the live frames, and the ring around them). The pictures in site/src/thumbnails/ are deleted; they are in git history.
+- **2026-12-03 — Slower avoidance.** Decided by the human: the ovals' avoiding of the pointer was annoying and is slower. The human's pasted settings are the new defaults; they differ from the old ones in the push away (340 to 100) and the pull-home exponent (2 to 1.5).
